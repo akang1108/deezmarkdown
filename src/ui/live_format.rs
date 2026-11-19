@@ -67,7 +67,7 @@ fn format(flags: Flags, hidden: bool) -> TextFormat {
 }
 
 fn color(flags: Flags) -> Color32 {
-    if flags.marker {
+    if flags.marker || flags.fence {
         theme::muted()
     } else if flags.link {
         theme::accent()

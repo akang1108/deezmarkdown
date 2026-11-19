@@ -15,6 +15,8 @@ pub struct Flags {
     pub strike: bool,
     pub code: bool,
     pub code_block: bool,
+    /// Code fence lines (```), always shown dimmed so they stay easy to click and edit.
+    pub fence: bool,
     pub link: bool,
     pub quote: bool,
     /// Syntax characters (`**`, `#`, `[`…) that are hidden unless the cursor is on their line.
@@ -138,16 +140,20 @@ fn mark_atx_prefix(text: &str, flags: &mut [Flags], range: &Range<usize>) {
     mark(flags, range.start..range.start + hashes + spaces);
 }
 
+fn mark_fence(flags: &mut [Flags], range: Range<usize>) {
+    paint(flags, range, |f| f.fence = true);
+}
+
 fn mark_fence_lines(text: &str, flags: &mut [Flags], range: &Range<usize>) {
     let s = &text[range.clone()];
     let first_end = s.find('\n').unwrap_or(s.len());
-    mark(flags, range.start..range.start + first_end);
+    mark_fence(flags, range.start..range.start + first_end);
 
     let trimmed = s.trim_end_matches('\n');
     let last_start = trimmed.rfind('\n').map_or(0, |i| i + 1);
     let last = trimmed[last_start..].trim_start();
     if last_start > first_end && (last.starts_with("```") || last.starts_with("~~~")) {
-        mark(flags, range.start + last_start..range.start + trimmed.len());
+        mark_fence(flags, range.start + last_start..range.start + trimmed.len());
     }
 }
 
@@ -234,10 +240,10 @@ mod tests {
     fn fenced_block_marks_fence_lines() {
         let text = "```rust\nlet x;\n```\n";
         let r = runs(text);
-        assert!(flags_of(text, &r, "```rust").marker);
+        assert!(flags_of(text, &r, "```rust").fence);
         let body = flags_of(text, &r, "let");
-        assert!(body.code_block && !body.marker);
-        assert!(flags_of(text, &r[1..], "```\n").marker);
+        assert!(body.code_block && !body.fence);
+        assert!(flags_of(text, &r[1..], "```\n").fence);
     }
 
     #[test]
