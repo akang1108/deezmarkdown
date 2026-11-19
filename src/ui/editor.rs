@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, Galley, Id, Pos2, Rect, ScrollArea, Shape, TextBuffer, TextEdit, TextStyle, UiBuilder,
+    self, Galley, Id, Pos2, Rect, ScrollArea, Shape, Stroke, TextBuffer, TextEdit, TextStyle,
+    UiBuilder,
 };
 
 use crate::markdown;
@@ -12,6 +13,9 @@ use super::live_format;
 const MAX_COLUMN_WIDTH: f32 = 780.0;
 const BLOCK_PAD: f32 = 12.0;
 /// Keeps the box clear of the cursor on the lines directly above and below it.
+/// Fraction of the line height the caret covers.
+const CARET_HEIGHT: f32 = 0.67;
+const CARET_BLINK_SECS: f64 = 0.5;
 const BLOCK_GAP: f32 = 3.0;
 
 /// Single-pane live markdown editor; returns true when the text changed this frame.
@@ -61,6 +65,7 @@ pub fn show(ui: &mut egui::Ui, text: &mut String, generation: u64) -> bool {
                     .show(ui);
                 let boxes = code_block_boxes(text, &output.galley, output.galley_pos, width);
                 ui.painter().set(backgrounds, Shape::Vec(boxes));
+                paint_caret(ui, &output, output.response.changed());
                 output.response.changed()
             })
             .inner
@@ -103,4 +108,46 @@ fn code_block_boxes(text: &str, galley: &Galley, origin: Pos2, width: f32) -> Ve
             Shape::rect_filled(rect, 6.0, theme::code_background())
         })
         .collect()
+}
+
+/// Draws a caret shorter than the line, blinking but solid right after any input.
+fn paint_caret(ui: &egui::Ui, output: &egui::text_edit::TextEditOutput, edited: bool) {
+    let ctx = ui.ctx();
+    if !output.response.has_focus() {
+        return;
+    }
+    let Some(range) = output.cursor_range else {
+        return;
+    };
+
+    let now = ctx.input(|i| i.time);
+    let last_input_id = output.response.id.with("last_input");
+    let active = edited || ctx.input(|i| !i.events.is_empty());
+    let last_input = ctx.data_mut(|d| {
+        let slot = d.get_temp_mut_or(last_input_id, now);
+        if active {
+            *slot = now;
+        }
+        *slot
+    });
+
+    let visible = ((now - last_input) / CARET_BLINK_SECS) as u64 % 2 == 0;
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(CARET_BLINK_SECS / 2.0));
+    if !visible {
+        return;
+    }
+
+    let row = output
+        .galley
+        .pos_from_cursor(range.primary)
+        .translate(output.galley_pos.to_vec2());
+    let shrink = row.height() * (1.0 - CARET_HEIGHT) / 2.0;
+    let x = row.center().x;
+    ui.painter().line_segment(
+        [
+            Pos2::new(x, row.min.y + shrink),
+            Pos2::new(x, row.max.y - shrink),
+        ],
+        Stroke::new(2.0, theme::caret()),
+    );
 }

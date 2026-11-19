@@ -27,6 +27,10 @@ pub const fn accent() -> Color32 {
     ACCENT
 }
 
+pub const fn caret() -> Color32 {
+    Color32::from_rgb(0xc0, 0xde, 0xff)
+}
+
 pub const fn code_background() -> Color32 {
     Color32::from_rgb(0x24, 0x27, 0x2f)
 }
@@ -97,6 +101,8 @@ pub fn apply(ctx: &egui::Context) {
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
     visuals.widgets.noninteractive.corner_radius = CornerRadius::same(6);
     visuals.code_bg_color = SURFACE;
+    // The editor paints its own, shorter caret; egui's spans the full (tall) line.
+    visuals.text_cursor.stroke = Stroke::NONE;
     ctx.set_visuals_of(egui::Theme::Dark, visuals);
 
     ctx.all_styles_mut(|style| {
