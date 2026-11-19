@@ -9,5 +9,5 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 rfd = "0.18.0"
 
 [profile.release]
-lto = true
 strip = true
+lto = "thin"

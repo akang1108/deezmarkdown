@@ -8,7 +8,7 @@ Minimal markdown editor with a single live pane, in the style of Obsidian and Ma
 ## Usage
 
 ```sh
-cargo install --path .
+make install
 deezmarkdown notes.md
 ```
 

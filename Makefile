@@ -32,11 +32,12 @@ check: ## Verify formatting, lint and tests (CI-style)
 	$(MAKE) lint
 	$(MAKE) test
 
-install: ## Install deezmarkdown into ~/.cargo/bin
-	cargo install --path . --locked
+install: release ## Install deezmarkdown into ~/.cargo/bin (reuses the target/ cache)
+	install -d $(HOME)/.cargo/bin
+	install -m 755 target/release/$(BIN) $(HOME)/.cargo/bin/$(BIN)
 
 uninstall: ## Remove the installed binary
-	cargo uninstall $(BIN)
+	rm -f $(HOME)/.cargo/bin/$(BIN)
 
 release-x86_64: ## Optimized build for Intel macs
 	cargo build --release --target x86_64-apple-darwin
