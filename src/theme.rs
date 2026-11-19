@@ -6,7 +6,7 @@ const BORDER: Color32 = Color32::from_rgb(0x2a, 0x2d, 0x35);
 const TEXT: Color32 = Color32::from_rgb(0xd7, 0xda, 0xe0);
 const ACCENT: Color32 = Color32::from_rgb(0x7c, 0x9c, 0xff);
 
-pub const PANEL_MARGIN: f32 = 20.0;
+pub const PANEL_MARGIN: i8 = 20;
 
 /// Applies the app-wide dark look; the whole UI is styled from this one place.
 pub fn apply(ctx: &egui::Context) {
@@ -28,17 +28,29 @@ pub fn apply(ctx: &egui::Context) {
 
     ctx.all_styles_mut(|style| {
         style.text_styles = [
-            (TextStyle::Heading, FontId::new(26.0, FontFamily::Proportional)),
+            (
+                TextStyle::Heading,
+                FontId::new(26.0, FontFamily::Proportional),
+            ),
             (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
-            (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
-            (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
-            (TextStyle::Monospace, FontId::new(14.0, FontFamily::Monospace)),
+            (
+                TextStyle::Button,
+                FontId::new(14.0, FontFamily::Proportional),
+            ),
+            (
+                TextStyle::Small,
+                FontId::new(12.0, FontFamily::Proportional),
+            ),
+            (
+                TextStyle::Monospace,
+                FontId::new(14.0, FontFamily::Monospace),
+            ),
         ]
         .into();
         style.spacing.item_spacing = egui::vec2(8.0, 8.0);
     });
 }
 
-pub fn surface() -> Color32 {
+pub const fn surface() -> Color32 {
     SURFACE
 }

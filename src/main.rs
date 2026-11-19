@@ -10,12 +10,23 @@ use document::Document;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    let initial = std::env::args_os().nth(1).map(PathBuf::from);
+    let initial = std::env::args_os().nth(1);
+    if matches!(
+        initial.as_deref().and_then(|a| a.to_str()),
+        Some("-h" | "--help")
+    ) {
+        println!("usage: deezmarkdown [file.md]");
+        return Ok(());
+    }
+    let initial = initial.map(PathBuf::from);
 
     let (doc, error) = match initial {
         Some(path) => match Document::open(&path) {
             Ok(doc) => (doc, None),
-            Err(e) => (Document::default(), Some(format!("{}: {e}", path.display()))),
+            Err(e) => (
+                Document::default(),
+                Some(format!("{}: {e}", path.display())),
+            ),
         },
         None => (Document::default(), None),
     };

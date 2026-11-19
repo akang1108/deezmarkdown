@@ -17,8 +17,15 @@ pub struct DeezMarkdown {
     preview_cache: CommonMarkCache,
     error: Option<String>,
     window_title: String,
-    confirming_close: bool,
-    close_confirmed: bool,
+    pending: Option<PendingAction>,
+    generation: u64,
+}
+
+/// Action waiting on the user's answer to the unsaved-changes prompt.
+#[derive(Clone, Copy)]
+enum PendingAction {
+    Close,
+    Open,
 }
 
 impl DeezMarkdown {
@@ -29,19 +36,22 @@ impl DeezMarkdown {
             preview_cache: CommonMarkCache::default(),
             error,
             window_title: String::new(),
-            confirming_close: false,
-            close_confirmed: false,
+            pending: None,
+            generation: 0,
         }
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if self.pending.is_some() {
+            return;
+        }
         // Longest-modifier shortcut first, otherwise Cmd+S would swallow Cmd+Shift+S.
         if ctx.input_mut(|i| i.consume_shortcut(&SAVE_AS)) {
             self.save_as();
         } else if ctx.input_mut(|i| i.consume_shortcut(&SAVE)) {
             self.save();
         } else if ctx.input_mut(|i| i.consume_shortcut(&OPEN)) {
-            self.open();
+            self.request_open();
         }
     }
 
@@ -58,13 +68,16 @@ impl DeezMarkdown {
     }
 
     fn save_as(&mut self) -> bool {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(mut path) = rfd::FileDialog::new()
             .set_file_name(self.doc.file_name())
-            .add_filter("Markdown", &["md", "markdown"])
+            .add_filter("Markdown", &["md", "markdown", "txt"])
             .save_file()
         else {
             return false;
         };
+        if path.extension().is_none() {
+            path.set_extension("md");
+        }
         match self.doc.save_as(path) {
             Ok(()) => {
                 self.error = None;
@@ -74,10 +87,15 @@ impl DeezMarkdown {
         }
     }
 
-    fn open(&mut self) {
-        if self.doc.is_dirty() && !self.save() {
-            return;
+    fn request_open(&mut self) {
+        if self.doc.is_dirty() {
+            self.pending = Some(PendingAction::Open);
+        } else {
+            self.pick_and_load();
         }
+    }
+
+    fn pick_and_load(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("Markdown", &["md", "markdown", "txt"])
             .pick_file()
@@ -91,6 +109,7 @@ impl DeezMarkdown {
         match Document::open(&path) {
             Ok(doc) => {
                 self.doc = doc;
+                self.generation += 1;
                 self.preview_cache.clear_scrollable();
                 self.error = None;
             }
@@ -116,38 +135,50 @@ impl DeezMarkdown {
 
     fn handle_close_request(&mut self, ctx: &egui::Context) {
         let requested = ctx.input(|i| i.viewport().close_requested());
-        if requested && self.doc.is_dirty() && !self.close_confirmed {
+        if requested && self.doc.is_dirty() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.confirming_close = true;
+            self.pending = Some(PendingAction::Close);
         }
     }
 
-    fn close_dialog(&mut self, ctx: &egui::Context) {
-        if !self.confirming_close {
+    fn unsaved_dialog(&mut self, ctx: &egui::Context) {
+        let Some(action) = self.pending else {
             return;
-        }
+        };
+        let mut proceed = false;
         egui::Window::new("Unsaved changes")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.label(format!("Save changes to {}?", self.doc.file_name()));
+                if let Some(error) = &self.error {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                }
                 ui.horizontal(|ui| {
                     if ui.button("Save").clicked() && self.save() {
-                        self.quit(ctx);
+                        proceed = true;
                     }
                     if ui.button("Discard").clicked() {
-                        self.quit(ctx);
+                        proceed = true;
                     }
                     if ui.button("Cancel").clicked() {
-                        self.confirming_close = false;
+                        self.pending = None;
                     }
                 });
             });
+        if proceed {
+            self.pending = None;
+            match action {
+                PendingAction::Close => self.quit(ctx),
+                PendingAction::Open => self.pick_and_load(),
+            }
+        }
     }
 
     fn quit(&mut self, ctx: &egui::Context) {
-        self.close_confirmed = true;
+        // Clearing the flag lets the re-sent Close through the dirty check above.
+        self.doc.discard_dirty();
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 }
@@ -168,7 +199,7 @@ impl eframe::App for DeezMarkdown {
             .frame(
                 Frame::NONE
                     .fill(theme::surface())
-                    .inner_margin(Margin::symmetric(theme::PANEL_MARGIN as i8, 0)),
+                    .inner_margin(Margin::symmetric(theme::PANEL_MARGIN, 0)),
             )
             .show(ui, |ui| {
                 status_bar::show(
@@ -185,22 +216,30 @@ impl eframe::App for DeezMarkdown {
         egui::CentralPanel::default()
             .frame(Frame::NONE)
             .show(ui, |ui| {
-                let pane_frame = Frame::NONE.inner_margin(Margin::same(theme::PANEL_MARGIN as i8));
-                ui.columns(2, |cols| {
-                    pane_frame.show(&mut cols[0], |ui| {
-                        if editor::show(ui, &mut self.doc.text) {
-                            self.doc.mark_dirty();
-                        }
-                    });
-                    Frame::NONE
-                        .fill(theme::surface())
-                        .inner_margin(Margin::same(theme::PANEL_MARGIN as i8))
-                        .show(&mut cols[1], |ui| {
-                            preview::show(ui, &mut self.preview_cache, &self.doc.text);
+                let pane_frame = Frame::NONE.inner_margin(Margin::same(theme::PANEL_MARGIN));
+                ui.add_enabled_ui(self.pending.is_none(), |ui| {
+                    ui.columns(2, |cols| {
+                        pane_frame.show(&mut cols[0], |ui| {
+                            if editor::show(ui, &mut self.doc.text, self.generation) {
+                                self.doc.mark_dirty();
+                                self.error = None;
+                            }
                         });
+                        Frame::NONE
+                            .fill(theme::surface())
+                            .inner_margin(Margin::same(theme::PANEL_MARGIN))
+                            .show(&mut cols[1], |ui| {
+                                preview::show(
+                                    ui,
+                                    &mut self.preview_cache,
+                                    &self.doc.text,
+                                    self.generation,
+                                );
+                            });
+                    });
                 });
             });
 
-        self.close_dialog(&ctx);
+        self.unsaved_dialog(&ctx);
     }
 }

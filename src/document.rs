@@ -2,6 +2,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Writes via a sibling temp file + rename so a crash mid-write can't truncate the original.
+fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".deezmarkdown.tmp");
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
+}
+
 /// The markdown text being edited plus its backing file, if any.
 #[derive(Default)]
 pub struct Document {
@@ -34,6 +45,10 @@ impl Document {
         self.dirty
     }
 
+    pub fn discard_dirty(&mut self) {
+        self.dirty = false;
+    }
+
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
     }
@@ -51,13 +66,13 @@ impl Document {
         let Some(path) = &self.path else {
             return Ok(false);
         };
-        fs::write(path, &self.text)?;
+        write_atomic(path, &self.text)?;
         self.dirty = false;
         Ok(true)
     }
 
     pub fn save_as(&mut self, path: PathBuf) -> io::Result<()> {
-        fs::write(&path, &self.text)?;
+        write_atomic(&path, &self.text)?;
         self.path = Some(path);
         self.dirty = false;
         Ok(())
@@ -109,8 +124,10 @@ mod tests {
     #[test]
     fn save_as_binds_path() {
         let path = temp_dir().join("as.md");
-        let mut doc = Document::default();
-        doc.text = "x".into();
+        let mut doc = Document {
+            text: "x".into(),
+            ..Default::default()
+        };
         doc.save_as(path.clone()).unwrap();
         assert_eq!(doc.path(), Some(path.as_path()));
         assert_eq!(doc.file_name(), "as.md");
