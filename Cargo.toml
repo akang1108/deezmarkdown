@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 eframe = "0.35.0"
-egui_commonmark = "0.24.0"
+pulldown-cmark = { version = "0.13.6", default-features = false }
 rfd = "0.18.0"
 
 [profile.release]

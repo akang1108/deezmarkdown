@@ -1,5 +1,6 @@
 mod app;
 mod document;
+mod markdown;
 mod theme;
 mod ui;
 

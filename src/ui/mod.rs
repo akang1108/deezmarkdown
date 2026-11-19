@@ -1,3 +1,3 @@
 pub mod editor;
-pub mod preview;
+pub mod live_format;
 pub mod status_bar;

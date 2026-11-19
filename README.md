@@ -1,6 +1,9 @@
 # deezmarkdown
 
-Minimal markdown editor: raw text on the left, live preview on the right.
+Minimal markdown editor with a single live pane, in the style of Obsidian and MarkText.
+
+- Markdown renders as you type.
+- The line under the cursor shows its raw syntax for editing.
 
 ## Usage
 
@@ -29,6 +32,8 @@ cargo build --release
 
 ## Limitations
 
+- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes.
+- Not rendered yet: tables, images, task-list checkboxes, rules (shown as raw text).
 - Plain binary: no `.app` bundle, Dock icon or `.md` file association.
 - Dark theme only.
 
@@ -37,4 +42,7 @@ cargo build --release
 - `src/document.rs`: file-backed text + dirty tracking
 - `src/app.rs`: window, shortcuts, dialogs
 - `src/theme.rs`: colors and fonts
-- `src/ui/`: editor, preview, status bar panes
+- `src/markdown.rs`: markdown source to per-run style flags
+- `src/ui/live_format.rs`: style flags to egui text layout
+- `src/ui/`: editor and status bar
+- `assets/fonts/`: bundled Inter (OFL)

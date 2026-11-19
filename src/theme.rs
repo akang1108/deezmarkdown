@@ -1,4 +1,9 @@
-use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
+use std::sync::Arc;
+
+use eframe::egui::{
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle,
+    Visuals,
+};
 
 const BACKGROUND: Color32 = Color32::from_rgb(0x16, 0x17, 0x1b);
 const SURFACE: Color32 = Color32::from_rgb(0x1d, 0x1f, 0x25);
@@ -7,9 +12,77 @@ const TEXT: Color32 = Color32::from_rgb(0xd7, 0xda, 0xe0);
 const ACCENT: Color32 = Color32::from_rgb(0x7c, 0x9c, 0xff);
 
 pub const PANEL_MARGIN: i8 = 20;
+pub const BODY_SIZE: f32 = 16.0;
+pub const CODE_SIZE: f32 = 14.0;
+
+pub const fn text() -> Color32 {
+    TEXT
+}
+
+pub const fn muted() -> Color32 {
+    Color32::from_rgb(0x6b, 0x71, 0x80)
+}
+
+pub const fn accent() -> Color32 {
+    ACCENT
+}
+
+pub const fn code_background() -> Color32 {
+    Color32::from_rgb(0x24, 0x27, 0x2f)
+}
+
+/// Font family for body text in the given weight/slant.
+pub fn family(bold: bool, italic: bool) -> FontFamily {
+    match (bold, italic) {
+        (false, false) => FontFamily::Proportional,
+        (true, false) => FontFamily::Name("bold".into()),
+        (false, true) => FontFamily::Name("italic".into()),
+        (true, true) => FontFamily::Name("bold_italic".into()),
+    }
+}
+
+fn install_fonts(ctx: &egui::Context) {
+    const FACES: [(&str, &[u8]); 4] = [
+        ("inter", include_bytes!("../assets/fonts/Inter-Regular.otf")),
+        (
+            "inter-bold",
+            include_bytes!("../assets/fonts/Inter-Bold.otf"),
+        ),
+        (
+            "inter-italic",
+            include_bytes!("../assets/fonts/Inter-Italic.otf"),
+        ),
+        (
+            "inter-bold-italic",
+            include_bytes!("../assets/fonts/Inter-BoldItalic.otf"),
+        ),
+    ];
+
+    let mut fonts = FontDefinitions::default();
+    for (name, bytes) in FACES {
+        fonts
+            .font_data
+            .insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+    }
+
+    // Egui's built-in fonts stay behind Inter as fallbacks for glyphs it lacks (emoji, symbols).
+    let fallbacks = fonts.families[&FontFamily::Proportional].clone();
+    for (family, face) in [
+        (FontFamily::Proportional, "inter"),
+        (self::family(true, false), "inter-bold"),
+        (self::family(false, true), "inter-italic"),
+        (self::family(true, true), "inter-bold-italic"),
+    ] {
+        let mut chain = vec![face.to_owned()];
+        chain.extend(fallbacks.iter().cloned());
+        fonts.families.insert(family, chain);
+    }
+    ctx.set_fonts(fonts);
+}
 
 /// Applies the app-wide dark look; the whole UI is styled from this one place.
 pub fn apply(ctx: &egui::Context) {
+    install_fonts(ctx);
     ctx.set_theme(egui::Theme::Dark);
 
     let mut visuals = Visuals::dark();

@@ -1,0 +1,266 @@
+//! Maps markdown source to per-run style flags for the live editor.
+//!
+//! Styling is computed per byte so overlapping constructs (bold inside a heading) compose naturally.
+
+use std::ops::Range;
+
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Flags {
+    /// 0 for non-headings, otherwise 1..=6.
+    pub heading: u8,
+    pub bold: bool,
+    pub italic: bool,
+    pub strike: bool,
+    pub code: bool,
+    pub code_block: bool,
+    pub link: bool,
+    pub quote: bool,
+    /// Syntax characters (`**`, `#`, `[`…) that are hidden unless the cursor is on their line.
+    pub marker: bool,
+}
+
+/// A stretch of text sharing one style, never spanning a line break.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Run {
+    pub range: Range<usize>,
+    pub line: usize,
+    pub flags: Flags,
+}
+
+pub fn runs(text: &str) -> Vec<Run> {
+    let flags = byte_flags(text);
+    let mut runs: Vec<Run> = Vec::new();
+    let mut line = 0;
+
+    for (i, ch) in text.char_indices() {
+        let end = i + ch.len_utf8();
+        let current = flags[i];
+        match runs.last_mut() {
+            Some(last) if last.flags == current && last.line == line => last.range.end = end,
+            _ => runs.push(Run {
+                range: i..end,
+                line,
+                flags: current,
+            }),
+        }
+        if ch == '\n' {
+            line += 1;
+        }
+    }
+    runs
+}
+
+fn byte_flags(text: &str) -> Vec<Flags> {
+    let mut flags = vec![Flags::default(); text.len()];
+    let options =
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
+
+    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+        let Event::Start(tag) = &event else {
+            if let Event::Code(_) = event {
+                let ticks = leading_run(&text[range.clone()], b'`');
+                paint(&mut flags, range.clone(), |f| f.code = true);
+                mark_edges(&mut flags, &range, ticks);
+            }
+            continue;
+        };
+        match tag {
+            Tag::Heading { level, .. } => {
+                let level = *level as u8;
+                paint(&mut flags, range.clone(), |f| f.heading = level);
+                mark_atx_prefix(text, &mut flags, &range);
+            }
+            Tag::Strong => {
+                paint(&mut flags, range.clone(), |f| f.bold = true);
+                mark_edges(&mut flags, &range, 2);
+            }
+            Tag::Emphasis => {
+                paint(&mut flags, range.clone(), |f| f.italic = true);
+                mark_edges(&mut flags, &range, 1);
+            }
+            Tag::Strikethrough => {
+                let width = leading_run(&text[range.clone()], b'~').min(2);
+                paint(&mut flags, range.clone(), |f| f.strike = true);
+                mark_edges(&mut flags, &range, width);
+            }
+            Tag::CodeBlock(kind) => {
+                paint(&mut flags, range.clone(), |f| f.code_block = true);
+                if matches!(kind, CodeBlockKind::Fenced(_)) {
+                    mark_fence_lines(text, &mut flags, &range);
+                }
+            }
+            Tag::Link { .. } | Tag::Image { .. } => {
+                paint(&mut flags, range.clone(), |f| f.link = true);
+                mark_link_syntax(text, &mut flags, &range);
+            }
+            Tag::BlockQuote(_) => {
+                paint(&mut flags, range.clone(), |f| f.quote = true);
+                mark_quote_prefixes(text, &mut flags, &range);
+            }
+            _ => {}
+        }
+    }
+    flags
+}
+
+fn paint(flags: &mut [Flags], range: Range<usize>, apply: impl Fn(&mut Flags)) {
+    for f in &mut flags[range] {
+        apply(f);
+    }
+}
+
+fn mark(flags: &mut [Flags], range: Range<usize>) {
+    paint(flags, range, |f| f.marker = true);
+}
+
+fn leading_run(s: &str, byte: u8) -> usize {
+    s.bytes().take_while(|&b| b == byte).count()
+}
+
+/// Marks `width` bytes at both ends of `range` as syntax.
+fn mark_edges(flags: &mut [Flags], range: &Range<usize>, width: usize) {
+    if range.len() < width * 2 {
+        return;
+    }
+    mark(flags, range.start..range.start + width);
+    mark(flags, range.end - width..range.end);
+}
+
+fn mark_atx_prefix(text: &str, flags: &mut [Flags], range: &Range<usize>) {
+    let s = &text[range.clone()];
+    let hashes = leading_run(s, b'#');
+    if hashes == 0 {
+        return;
+    }
+    let spaces = leading_run(&s[hashes..], b' ');
+    mark(flags, range.start..range.start + hashes + spaces);
+}
+
+fn mark_fence_lines(text: &str, flags: &mut [Flags], range: &Range<usize>) {
+    let s = &text[range.clone()];
+    let first_end = s.find('\n').unwrap_or(s.len());
+    mark(flags, range.start..range.start + first_end);
+
+    let trimmed = s.trim_end_matches('\n');
+    let last_start = trimmed.rfind('\n').map_or(0, |i| i + 1);
+    let last = trimmed[last_start..].trim_start();
+    if last_start > first_end && (last.starts_with("```") || last.starts_with("~~~")) {
+        mark(flags, range.start + last_start..range.start + trimmed.len());
+    }
+}
+
+fn mark_link_syntax(text: &str, flags: &mut [Flags], range: &Range<usize>) {
+    let s = &text[range.clone()];
+    let open = if s.starts_with("![") {
+        2
+    } else if s.starts_with('[') {
+        1
+    } else {
+        return;
+    };
+    let Some(close) = s.rfind("](") else {
+        return;
+    };
+    mark(flags, range.start..range.start + open);
+    mark(flags, range.start + close..range.end);
+}
+
+fn mark_quote_prefixes(text: &str, flags: &mut [Flags], range: &Range<usize>) {
+    let mut offset = range.start;
+    for line in text[range.clone()].split_inclusive('\n') {
+        let indent = leading_run(line, b' ');
+        if line[indent..].starts_with('>') {
+            let space = usize::from(line[indent + 1..].starts_with(' '));
+            mark(flags, offset..offset + indent + 1 + space);
+        }
+        offset += line.len();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flags_of(text: &str, runs: &[Run], needle: &str) -> Flags {
+        let at = text.find(needle).unwrap();
+        runs.iter()
+            .find(|r| r.range.contains(&at))
+            .unwrap_or_else(|| panic!("no run at {at}"))
+            .flags
+    }
+
+    #[test]
+    fn heading_marks_prefix_and_sizes_text() {
+        let text = "## Title\n";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "##").marker);
+        let title = flags_of(text, &r, "Title");
+        assert_eq!(title.heading, 2);
+        assert!(!title.marker);
+    }
+
+    #[test]
+    fn bold_marks_delimiters_only() {
+        let text = "a **bold** b";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "**bold").marker);
+        let body = flags_of(text, &r, "bold");
+        assert!(body.bold && !body.marker);
+        assert!(!flags_of(text, &r, "a ").bold);
+    }
+
+    #[test]
+    fn inline_code_marks_backticks() {
+        let text = "x `y` z";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "`y").marker);
+        assert!(flags_of(text, &r, "y").code);
+    }
+
+    #[test]
+    fn link_hides_brackets_and_url() {
+        let text = "[txt](http://x.y)";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "[").marker);
+        let label = flags_of(text, &r, "txt");
+        assert!(label.link && !label.marker);
+        assert!(flags_of(text, &r, "](").marker);
+        assert!(flags_of(text, &r, "http").marker);
+    }
+
+    #[test]
+    fn fenced_block_marks_fence_lines() {
+        let text = "```rust\nlet x;\n```\n";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "```rust").marker);
+        let body = flags_of(text, &r, "let");
+        assert!(body.code_block && !body.marker);
+        assert!(flags_of(text, &r[1..], "```\n").marker);
+    }
+
+    #[test]
+    fn quote_prefix_is_marker_on_every_line() {
+        let text = "> a\n> b\n";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "> a").marker);
+        assert!(flags_of(text, &r, "> b").marker);
+        assert!(flags_of(text, &r, "a").quote);
+    }
+
+    #[test]
+    fn runs_split_on_lines_and_cover_all_text() {
+        let text = "one\ntwo\n\nthree";
+        let r = runs(text);
+        assert_eq!(r.iter().map(|r| r.range.len()).sum::<usize>(), text.len());
+        assert_eq!(r.last().unwrap().line, 3);
+    }
+
+    #[test]
+    fn multibyte_text_does_not_panic() {
+        let text = "# héllo **wörld** 日本語 `ç`";
+        let r = runs(text);
+        assert_eq!(r.iter().map(|r| r.range.len()).sum::<usize>(), text.len());
+    }
+}

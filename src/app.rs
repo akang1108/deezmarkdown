@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 
 use eframe::egui::{self, Frame, Key, KeyboardShortcut, Margin, Modifiers, ViewportCommand};
-use egui_commonmark::CommonMarkCache;
 
 use crate::document::Document;
 use crate::theme;
-use crate::ui::{editor, preview, status_bar};
+use crate::ui::{editor, status_bar};
 
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 const SAVE_AS: KeyboardShortcut =
@@ -14,7 +13,6 @@ const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O)
 
 pub struct DeezMarkdown {
     doc: Document,
-    preview_cache: CommonMarkCache,
     error: Option<String>,
     window_title: String,
     pending: Option<PendingAction>,
@@ -33,7 +31,6 @@ impl DeezMarkdown {
         theme::apply(&cc.egui_ctx);
         Self {
             doc,
-            preview_cache: CommonMarkCache::default(),
             error,
             window_title: String::new(),
             pending: None,
@@ -110,7 +107,6 @@ impl DeezMarkdown {
             Ok(doc) => {
                 self.doc = doc;
                 self.generation += 1;
-                self.preview_cache.clear_scrollable();
                 self.error = None;
             }
             Err(e) => {
@@ -216,27 +212,15 @@ impl eframe::App for DeezMarkdown {
         egui::CentralPanel::default()
             .frame(Frame::NONE)
             .show(ui, |ui| {
-                let pane_frame = Frame::NONE.inner_margin(Margin::same(theme::PANEL_MARGIN));
                 ui.add_enabled_ui(self.pending.is_none(), |ui| {
-                    ui.columns(2, |cols| {
-                        pane_frame.show(&mut cols[0], |ui| {
+                    Frame::NONE
+                        .inner_margin(Margin::same(theme::PANEL_MARGIN))
+                        .show(ui, |ui| {
                             if editor::show(ui, &mut self.doc.text, self.generation) {
                                 self.doc.mark_dirty();
                                 self.error = None;
                             }
                         });
-                        Frame::NONE
-                            .fill(theme::surface())
-                            .inner_margin(Margin::same(theme::PANEL_MARGIN))
-                            .show(&mut cols[1], |ui| {
-                                preview::show(
-                                    ui,
-                                    &mut self.preview_cache,
-                                    &self.doc.text,
-                                    self.generation,
-                                );
-                            });
-                    });
                 });
             });
 
