@@ -1,0 +1,45 @@
+.DEFAULT_GOAL := help
+.PHONY: help build release run test lint fmt check install uninstall release-x86_64 clean
+
+BIN := deezmarkdown
+FILE ?=
+
+help: ## Show this help
+	@echo "usage: make <target> [FILE=path.md]"
+	@echo
+	@grep -E '^[a-zA-Z_0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+build: ## Debug build
+	cargo build
+
+release: ## Optimized build (target/release/deezmarkdown)
+	cargo build --release
+
+run: ## Run debug build, optionally opening FILE=path.md
+	cargo run -- $(FILE)
+
+test: ## Run unit tests
+	cargo test
+
+lint: ## Run clippy with warnings as errors
+	cargo clippy --all-targets -- -D warnings
+
+fmt: ## Format the code
+	cargo fmt
+
+check: ## Verify formatting, lint and tests (CI-style)
+	cargo fmt --check
+	$(MAKE) lint
+	$(MAKE) test
+
+install: ## Install deezmarkdown into ~/.cargo/bin
+	cargo install --path . --locked
+
+uninstall: ## Remove the installed binary
+	cargo uninstall $(BIN)
+
+release-x86_64: ## Optimized build for Intel macs
+	cargo build --release --target x86_64-apple-darwin
+
+clean: ## Remove build artifacts
+	cargo clean

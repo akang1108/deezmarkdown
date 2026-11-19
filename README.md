@@ -12,6 +12,12 @@ deezmarkdown notes.md
 - A path that doesn't exist yet opens an empty document bound to that path.
 - `Cmd+S` saves, `Cmd+Shift+S` saves as, `Cmd+O` opens.
 
+## Make targets
+
+- `make` lists all targets.
+- `make run FILE=notes.md` runs the debug build on a file.
+- `make check` runs fmt, clippy and tests.
+
 ## Build
 
 ```sh
@@ -20,6 +26,11 @@ cargo build --release
 
 - Output: `target/release/deezmarkdown`
 - Other targets: `cargo build --release --target <triple>`
+
+## Limitations
+
+- Plain binary: no `.app` bundle, Dock icon or `.md` file association.
+- Dark theme only.
 
 ## Layout
 
