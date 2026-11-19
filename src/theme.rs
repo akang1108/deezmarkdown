@@ -1,0 +1,44 @@
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
+
+const BACKGROUND: Color32 = Color32::from_rgb(0x16, 0x17, 0x1b);
+const SURFACE: Color32 = Color32::from_rgb(0x1d, 0x1f, 0x25);
+const BORDER: Color32 = Color32::from_rgb(0x2a, 0x2d, 0x35);
+const TEXT: Color32 = Color32::from_rgb(0xd7, 0xda, 0xe0);
+const ACCENT: Color32 = Color32::from_rgb(0x7c, 0x9c, 0xff);
+
+pub const PANEL_MARGIN: f32 = 20.0;
+
+/// Applies the app-wide dark look; the whole UI is styled from this one place.
+pub fn apply(ctx: &egui::Context) {
+    ctx.set_theme(egui::Theme::Dark);
+
+    let mut visuals = Visuals::dark();
+    visuals.panel_fill = BACKGROUND;
+    visuals.window_fill = SURFACE;
+    visuals.extreme_bg_color = BACKGROUND;
+    visuals.override_text_color = Some(TEXT);
+    visuals.hyperlink_color = ACCENT;
+    visuals.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    visuals.window_stroke = Stroke::new(1.0, BORDER);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(6);
+    visuals.code_bg_color = SURFACE;
+    ctx.set_visuals_of(egui::Theme::Dark, visuals);
+
+    ctx.all_styles_mut(|style| {
+        style.text_styles = [
+            (TextStyle::Heading, FontId::new(26.0, FontFamily::Proportional)),
+            (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
+            (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
+            (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
+            (TextStyle::Monospace, FontId::new(14.0, FontFamily::Monospace)),
+        ]
+        .into();
+        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    });
+}
+
+pub fn surface() -> Color32 {
+    SURFACE
+}

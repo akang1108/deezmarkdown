@@ -1,0 +1,13 @@
+[package]
+name = "deezmarkdown"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+eframe = "0.35.0"
+egui_commonmark = "0.24.0"
+rfd = "0.18.0"
+
+[profile.release]
+lto = true
+strip = true
