@@ -2,7 +2,7 @@
 //!
 //! Styling is computed per byte so overlapping constructs (bold inside a heading) compose naturally.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 
@@ -52,6 +52,20 @@ pub fn runs(text: &str) -> Vec<Run> {
         }
     }
     runs
+}
+
+/// Line ranges of each code block (fences included), in document order.
+pub fn code_block_lines(runs: &[Run]) -> Vec<RangeInclusive<usize>> {
+    let mut blocks: Vec<RangeInclusive<usize>> = Vec::new();
+    for run in runs.iter().filter(|r| r.flags.code_block) {
+        match blocks.last_mut() {
+            Some(b) if run.line <= *b.end() + 1 => {
+                *b = *b.start()..=run.line.max(*b.end());
+            }
+            _ => blocks.push(run.line..=run.line),
+        }
+    }
+    blocks
 }
 
 fn byte_flags(text: &str) -> Vec<Flags> {
@@ -147,13 +161,16 @@ fn mark_fence(flags: &mut [Flags], range: Range<usize>) {
 fn mark_fence_lines(text: &str, flags: &mut [Flags], range: &Range<usize>) {
     let s = &text[range.clone()];
     let first_end = s.find('\n').unwrap_or(s.len());
+    // Include the newline so a hidden fence line collapses fully instead of leaving a blank row.
+    let first_end = (first_end + 1).min(s.len());
     mark_fence(flags, range.start..range.start + first_end);
 
     let trimmed = s.trim_end_matches('\n');
     let last_start = trimmed.rfind('\n').map_or(0, |i| i + 1);
     let last = trimmed[last_start..].trim_start();
     if last_start > first_end && (last.starts_with("```") || last.starts_with("~~~")) {
-        mark_fence(flags, range.start + last_start..range.start + trimmed.len());
+        let end = (trimmed.len() + 1).min(s.len());
+        mark_fence(flags, range.start + last_start..range.start + end);
     }
 }
 
@@ -244,6 +261,13 @@ mod tests {
         let body = flags_of(text, &r, "let");
         assert!(body.code_block && !body.fence);
         assert!(flags_of(text, &r[1..], "```\n").fence);
+    }
+
+    #[test]
+    fn code_block_lines_cover_fences_and_blank_lines() {
+        let text = "a\n\n```\nx\n\ny\n```\nb\n";
+        let blocks = code_block_lines(&runs(text));
+        assert_eq!(blocks, vec![2..=6]);
     }
 
     #[test]

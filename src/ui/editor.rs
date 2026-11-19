@@ -1,10 +1,16 @@
 use std::sync::Arc;
 
-use eframe::egui::{self, Id, ScrollArea, TextBuffer, TextEdit, TextStyle, UiBuilder};
+use eframe::egui::{
+    self, Galley, Id, Pos2, Rect, ScrollArea, Shape, TextBuffer, TextEdit, TextStyle, UiBuilder,
+};
+
+use crate::markdown;
+use crate::theme;
 
 use super::live_format;
 
 const MAX_COLUMN_WIDTH: f32 = 780.0;
+const BLOCK_PAD: f32 = 12.0;
 
 /// Single-pane live markdown editor; returns true when the text changed this frame.
 ///
@@ -41,16 +47,19 @@ pub fn show(ui: &mut egui::Ui, text: &mut String, generation: u64) -> bool {
                 egui::vec2(width, full.height()),
             );
             ui.scope_builder(UiBuilder::new().max_rect(column), |ui| {
-                ui.add(
-                    TextEdit::multiline(text)
-                        .id(id)
-                        .layouter(&mut layouter)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(width)
-                        .desired_rows(min_rows)
-                        .lock_focus(true),
-                )
-                .changed()
+                // Reserved first so the block backgrounds paint beneath the text.
+                let backgrounds = ui.painter().add(Shape::Noop);
+                let output = TextEdit::multiline(text)
+                    .id(id)
+                    .layouter(&mut layouter)
+                    .frame(egui::Frame::NONE)
+                    .desired_width(width)
+                    .desired_rows(min_rows)
+                    .lock_focus(true)
+                    .show(ui);
+                let boxes = code_block_boxes(text, &output.galley, output.galley_pos, width);
+                ui.painter().set(backgrounds, Shape::Vec(boxes));
+                output.response.changed()
             })
             .inner
         })
@@ -61,4 +70,35 @@ pub fn show(ui: &mut egui::Ui, text: &mut String, generation: u64) -> bool {
         ctx.request_repaint();
     }
     changed
+}
+
+/// One rounded box per code block, spanning every laid-out row of its lines (blank ones included).
+fn code_block_boxes(text: &str, galley: &Galley, origin: Pos2, width: f32) -> Vec<Shape> {
+    let blocks = markdown::code_block_lines(&markdown::runs(text));
+    let mut line = 0;
+    let mut spans: Vec<Option<(f32, f32)>> = vec![None; blocks.len()];
+
+    for placed in &galley.rows {
+        let rect = placed.rect();
+        if let Some(i) = blocks.iter().position(|b| b.contains(&line)) {
+            let (top, bottom) = spans[i].get_or_insert((rect.min.y, rect.max.y));
+            *top = top.min(rect.min.y);
+            *bottom = bottom.max(rect.max.y);
+        }
+        if placed.ends_with_newline {
+            line += 1;
+        }
+    }
+
+    spans
+        .into_iter()
+        .flatten()
+        .map(|(top, bottom)| {
+            let rect = Rect::from_min_max(
+                Pos2::new(origin.x - BLOCK_PAD, origin.y + top - 2.0),
+                Pos2::new(origin.x + width + BLOCK_PAD, origin.y + bottom + 2.0),
+            );
+            Shape::rect_filled(rect, 6.0, theme::code_background())
+        })
+        .collect()
 }
