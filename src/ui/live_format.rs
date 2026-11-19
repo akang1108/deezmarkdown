@@ -16,20 +16,9 @@ pub fn layout_job(text: &str, active: &RangeInclusive<usize>, wrap_width: f32) -
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap_width;
 
-    let runs = markdown::runs(text);
-    let blocks = markdown::code_block_lines(&runs);
-    let is_active = |line: &usize| active.contains(line);
-    // Cursor anywhere inside a block reveals its fences, so they can always be reached and edited.
-    let block_active = |line: usize| {
-        blocks
-            .iter()
-            .find(|b| b.contains(&line))
-            .is_some_and(|b| b.clone().any(|l| is_active(&l)))
-    };
-
-    for run in &runs {
-        let hidden = (run.flags.marker && !is_active(&run.line))
-            || (run.flags.fence && !block_active(run.line));
+    for run in markdown::runs(text) {
+        let syntax = run.flags.marker || run.flags.fence;
+        let hidden = syntax && !active.contains(&run.line);
         job.append(&text[run.range.clone()], 0.0, format(run.flags, hidden));
     }
     job
