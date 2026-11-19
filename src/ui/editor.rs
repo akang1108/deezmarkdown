@@ -11,6 +11,8 @@ use super::live_format;
 
 const MAX_COLUMN_WIDTH: f32 = 780.0;
 const BLOCK_PAD: f32 = 12.0;
+/// Keeps the box clear of the cursor on the lines directly above and below it.
+const BLOCK_GAP: f32 = 3.0;
 
 /// Single-pane live markdown editor; returns true when the text changed this frame.
 ///
@@ -95,8 +97,8 @@ fn code_block_boxes(text: &str, galley: &Galley, origin: Pos2, width: f32) -> Ve
         .flatten()
         .map(|(top, bottom)| {
             let rect = Rect::from_min_max(
-                Pos2::new(origin.x - BLOCK_PAD, origin.y + top - 2.0),
-                Pos2::new(origin.x + width + BLOCK_PAD, origin.y + bottom + 2.0),
+                Pos2::new(origin.x - BLOCK_PAD, origin.y + top + BLOCK_GAP),
+                Pos2::new(origin.x + width + BLOCK_PAD, origin.y + bottom - BLOCK_GAP),
             );
             Shape::rect_filled(rect, 6.0, theme::code_background())
         })
