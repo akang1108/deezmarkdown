@@ -131,7 +131,7 @@ fn paint_caret(ui: &egui::Ui, output: &egui::text_edit::TextEditOutput, edited: 
         *slot
     });
 
-    let visible = ((now - last_input) / CARET_BLINK_SECS) as u64 % 2 == 0;
+    let visible = (((now - last_input) / CARET_BLINK_SECS) as u64).is_multiple_of(2);
     ctx.request_repaint_after(std::time::Duration::from_secs_f64(CARET_BLINK_SECS / 2.0));
     if !visible {
         return;
