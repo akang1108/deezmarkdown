@@ -17,7 +17,7 @@ deezmarkdown --no-vim notes.md
 ```
 
 - A path that doesn't exist yet opens an empty document bound to that path.
-- `Cmd/Ctrl+S` saves, `Cmd/Ctrl+Shift+S` saves as, `Cmd/Ctrl+O` opens.
+- `Cmd/Ctrl+S` saves, `Cmd/Ctrl+Shift+S` saves as, `Cmd+O` (`Ctrl+Shift+O` on Windows/Linux) opens.
 - Drag a file onto the window to open it.
 - `Cmd/Ctrl+Alt+V` toggles vim mode.
 - The theme follows the OS light or dark setting.
@@ -57,8 +57,11 @@ make build
 ## Limitations
 
 - Images are not rendered; their source stays visible.
+- Table source is no longer auto-aligned (the egui version did this).
+- No `--help` flag and no `--screenshot` mode; unknown flags are ignored.
+- Tables nested in quotes or lists stay as raw source.
+- Vim `Ctrl-O` is free on Windows/Linux; Open is `Ctrl+Shift+O` there.
 - Links don't open on click yet.
-- Table source is not column-aligned while editing.
 - The app icon is a placeholder.
 - Rendering depends on the OS webview, so fonts and spacing differ slightly per platform.
 

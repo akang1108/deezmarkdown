@@ -31,6 +31,10 @@ import { defineExCommands, vimExtension, watchMode } from "./vimMode";
 
 const vimSlot = new Compartment();
 
+function usesCrlf(text: string): boolean {
+  return text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
+}
+
 async function main(): Promise<void> {
   const options = await launchOptions();
   let vimOn = options.vim;
@@ -57,6 +61,8 @@ async function main(): Promise<void> {
     EditorState.create({
       doc,
       extensions: [
+        // Keep Windows files CRLF; otherwise a one-character edit would rewrite every line ending on save.
+        usesCrlf(doc) ? EditorState.lineSeparator.of("\r\n") : [],
         vimSlot.of(vimExtension(vimOn)),
         history(),
         drawSelection(),
@@ -98,7 +104,7 @@ async function main(): Promise<void> {
   const writeTo = async (target: string): Promise<boolean> => {
     const doc = view.state.doc;
     try {
-      await writeFile(target, doc.toString());
+      await writeFile(target, view.state.sliceDoc());
     } catch (e) {
       showError(`Could not save: ${String(e)}`);
       return false;
@@ -110,18 +116,29 @@ async function main(): Promise<void> {
   };
 
   const saveAs = async (): Promise<boolean> => {
-    const target = await pickSavePath(path ? fileName(path) : "Untitled.md");
+    const target = await pickSavePath(path ?? "Untitled.md");
     return target ? writeTo(target) : false;
   };
 
   const save = async (): Promise<boolean> => (path ? writeTo(path) : saveAs());
 
   /** True when it's safe to replace or close the document. */
-  const confirmDiscard = async (): Promise<boolean> => {
-    if (!isDirty()) return true;
-    const choice = await askUnsaved(fileName(path));
-    if (choice === "cancel") return false;
-    return choice === "discard" ? true : save();
+  let pendingConfirm: Promise<boolean> | null = null;
+  const confirmDiscard = (): Promise<boolean> => {
+    if (!isDirty()) return Promise.resolve(true);
+    // Cmd+W twice or a drop during the prompt must not stack a second dialog.
+    pendingConfirm ??= (async () => {
+      const before = view.state.doc;
+      const choice = await askUnsaved(fileName(path));
+      if (choice === "cancel") return false;
+      if (choice === "discard") return true;
+      const saved = await save();
+      // Typing during the async save would be thrown away by the caller, so make the user decide again.
+      return saved && view.state.doc.eq(before);
+    })().finally(() => {
+      pendingConfirm = null;
+    });
+    return pendingConfirm;
   };
 
   const openPath = async (target: string): Promise<void> => {
@@ -180,4 +197,8 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+// The window is created hidden, so a startup failure must still reveal it or the app looks dead.
+main().catch(async (e) => {
+  showError(`Startup failed: ${String(e)}`);
+  await showWindow();
+});

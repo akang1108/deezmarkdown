@@ -18,8 +18,12 @@ export function askUnsaved(name: string): Promise<UnsavedChoice> {
     overlay.querySelector("h2")!.textContent = `Save changes to "${name}"?`;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    // `inert` keeps Tab and clicks out of the editor while the prompt is up.
+    const app = document.getElementById("app");
+    app?.setAttribute("inert", "");
     const finish = (choice: UnsavedChoice) => {
       document.removeEventListener("keydown", onKey, true);
+      app?.removeAttribute("inert");
       overlay.remove();
       previouslyFocused?.focus();
       resolve(choice);

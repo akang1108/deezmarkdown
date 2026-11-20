@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { GFM } from "@lezer/markdown";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdown } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
@@ -50,9 +50,5 @@ describe("table model", () => {
     el.append(renderInline("see [here](http://x.y)"));
     expect(el.textContent).toBe("see here");
     expect(el.querySelector("a")?.getAttribute("data-href")).toBe("http://x.y");
-  });
-
-  it("keeps parser import used", () => {
-    expect(markdownLanguage.name).toBe("markdown");
   });
 });

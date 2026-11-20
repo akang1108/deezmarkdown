@@ -100,6 +100,37 @@ describe("live preview", () => {
     expect(decorations(doc, doc.length).filter((f) => f.widget === "BulletWidget")).toHaveLength(2);
   });
 
+  it("handles an unterminated fence without hiding its content", () => {
+    const doc = "```js\nlet a = 1;\n\nafter";
+    const found = decorations(doc, doc.length);
+    expect(found.some((f) => f.cls.includes("cm-codeblock"))).toBe(true);
+  });
+
+  it("keeps a multi-line emphasis visible while the cursor is on its last line", () => {
+    const doc = "a **bold\nspans** lines";
+    expect(hidden(decorations(doc, doc.length))).toEqual([]);
+  });
+
+  it("leaves a table inside a quote as raw source", () => {
+    const doc = "> | a | b |\n> | - | - |\n> | 1 | 2 |\n\nend";
+    expect(decorations(doc, doc.length).some((f) => f.widget === "TableWidget")).toBe(false);
+  });
+
+  it("does not reveal the next line when a selection ends at its start", () => {
+    const doc = "# One\n# Two\n\nend";
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.range(0, 6),
+      extensions: [markdown({ extensions: GFM }), livePreview],
+    });
+    const set = buildDecorations(state);
+    const hiddenRanges: number[][] = [];
+    set.between(0, doc.length, (from, to, v) => {
+      if ((v as unknown as { point: boolean }).point) hiddenRanges.push([from, to]);
+    });
+    expect(hiddenRanges).toContainEqual([6, 8]);
+  });
+
   it("does not throw on an empty document", () => {
     expect(decorations("")).toEqual([]);
   });

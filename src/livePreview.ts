@@ -110,10 +110,11 @@ function lineDeco(cls: string): Decoration {
 
 /** Lines the selection touches; markup on these lines stays visible for editing. */
 function activeLineSpans(state: EditorState): Array<[number, number]> {
-  return state.selection.ranges.map((r) => [
-    state.doc.lineAt(r.from).number,
-    state.doc.lineAt(r.to).number,
-  ]);
+  return state.selection.ranges.map((r) => {
+    // A line-wise selection ends at the next line's start; that line isn't really being edited.
+    const end = !r.empty && r.to > r.from && state.doc.lineAt(r.to).from === r.to ? r.to - 1 : r.to;
+    return [state.doc.lineAt(r.from).number, state.doc.lineAt(end).number];
+  });
 }
 
 export function buildDecorations(state: EditorState): DecorationSet {
@@ -189,7 +190,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
         return fenced ? undefined : false;
       } else if (name === "InlineCode") {
         mark(from, to, "cm-inline-code");
-        if (!lineActive(from)) {
+        if (!blockActive(from, to)) {
           for (let c = node.node.firstChild; c; c = c.nextSibling) {
             if (c.name === "CodeMark") hide(c.from, c.to);
           }
@@ -197,7 +198,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
       } else if (name === "StrongEmphasis" || name === "Emphasis" || name === "Strikethrough") {
         const cls = name === "StrongEmphasis" ? "cm-strong" : name === "Emphasis" ? "cm-em" : "cm-strike";
         mark(from, to, cls);
-        if (!lineActive(from)) {
+        if (!blockActive(from, to)) {
           for (let c = node.node.firstChild; c; c = c.nextSibling) {
             if (c.name === "EmphasisMark" || c.name === "StrikethroughMark") hide(c.from, c.to);
           }
@@ -209,7 +210,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
         }
         if (marks.length >= 2) {
           mark(marks[0].to, marks[1].from, "cm-link");
-          if (!lineActive(from)) {
+          if (!blockActive(from, to)) {
             hide(marks[0].from, marks[0].to);
             hide(marks[1].from, to);
           }
@@ -247,7 +248,9 @@ export function buildDecorations(state: EditorState): DecorationSet {
           mark(from, to, "cm-list-mark");
         }
       } else if (name === "Table") {
-        if (blockActive(from, to)) {
+        // A widget can't start mid-line, so tables nested in quotes or lists stay as raw source.
+        const nested = node.node.parent?.name !== "Document";
+        if (nested || blockActive(from, to)) {
           eachLine(from, to, (lineFrom) => items.push(lineDeco("cm-table-raw").range(lineFrom)));
         } else {
           const model = tableModel(node.node, (a, b) => doc.sliceString(a, b));

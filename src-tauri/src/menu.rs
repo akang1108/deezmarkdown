@@ -10,8 +10,14 @@ const QUIT: &str = "quit";
 
 /// Undo/redo are deliberately absent: a native Edit-menu undo would bypass the editor's own history.
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    // Plain Ctrl+O is vim's jump-back, so outside macOS Open takes Ctrl+Shift+O.
+    let open_accelerator = if cfg!(target_os = "macos") {
+        "Cmd+O"
+    } else {
+        "Ctrl+Shift+O"
+    };
     let open = MenuItemBuilder::with_id(OPEN, "Open…")
-        .accelerator("CmdOrCtrl+O")
+        .accelerator(open_accelerator)
         .build(app)?;
     let save = MenuItemBuilder::with_id(SAVE, "Save")
         .accelerator("CmdOrCtrl+S")
@@ -27,12 +33,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .items(&[&open, &save, &save_as])
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
-        .build()?;
-    let edit = SubmenuBuilder::new(app, "Edit")
-        .cut()
-        .copy()
-        .paste()
-        .select_all()
         .build()?;
     let view = SubmenuBuilder::new(app, "View").item(&toggle_vim).build()?;
 
@@ -56,7 +56,16 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         menu.append(&app_menu)?;
     }
     menu.append(&file)?;
-    menu.append(&edit)?;
+    // macOS needs an Edit menu for Cmd+C/V to work; elsewhere its accelerators would shadow vim's Ctrl-A/X/V.
+    #[cfg(target_os = "macos")]
+    menu.append(
+        &SubmenuBuilder::new(app, "Edit")
+            .cut()
+            .copy()
+            .paste()
+            .select_all()
+            .build()?,
+    )?;
     menu.append(&view)?;
     Ok(menu)
 }

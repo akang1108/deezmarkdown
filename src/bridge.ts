@@ -55,7 +55,8 @@ export async function showWindow(): Promise<void> {
 }
 
 export async function closeWindow(): Promise<void> {
-  if (inTauri) await getCurrentWindow().destroy();
+  // exit_app carries an exit code, so the backend's ExitRequested guard lets it through.
+  if (inTauri) await invoke("exit_app");
 }
 
 export function onMenu(handler: (action: MenuAction) => void): void {

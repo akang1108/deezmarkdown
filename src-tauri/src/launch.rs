@@ -1,13 +1,24 @@
+use std::sync::Mutex;
+
 use serde::Serialize;
+use tauri::State;
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct LaunchOptions {
     pub path: Option<String>,
     pub vim: bool,
 }
 
+/// A file Finder asked us to open before the webview was listening for events.
+#[derive(Default)]
+pub struct PendingOpen(Mutex<Option<String>>);
+
 #[tauri::command]
-pub fn launch_options() -> LaunchOptions {
-    parse(std::env::args().skip(1))
+pub fn launch_options(pending: State<PendingOpen>) -> LaunchOptions {
+    let mut options = parse(std::env::args().skip(1));
+    if options.path.is_none() {
+        options.path = pending.0.lock().ok().and_then(|mut p| p.take());
+    }
+    options
 }
 
 fn parse(args: impl Iterator<Item = String>) -> LaunchOptions {
@@ -28,7 +39,7 @@ fn parse(args: impl Iterator<Item = String>) -> LaunchOptions {
 
 #[cfg(target_os = "macos")]
 pub fn forward_opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
-    use tauri::Emitter;
+    use tauri::{Emitter, Manager};
     let Some(path) = urls
         .iter()
         .find_map(|url| url.to_file_path().ok())
@@ -36,6 +47,10 @@ pub fn forward_opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
     else {
         return;
     };
+    // Cold launch: the frontend asks for this in `launch_options`. Warm launch: it is listening for the event.
+    if let Ok(mut pending) = app.state::<PendingOpen>().0.lock() {
+        *pending = Some(path.clone());
+    }
     let _ = app.emit("open-path", path);
 }
 
@@ -68,6 +83,14 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(a.path.as_deref(), Some("n.md"));
         assert!(!a.vim);
+    }
+
+    #[test]
+    fn last_path_wins_and_spaces_survive() {
+        assert_eq!(
+            parse(args(&["a.md", "my notes.md"])).path.as_deref(),
+            Some("my notes.md")
+        );
     }
 
     #[test]
