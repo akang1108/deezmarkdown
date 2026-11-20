@@ -1,50 +1,47 @@
 .DEFAULT_GOAL := help
-.PHONY: help build release run shot test lint fmt check install uninstall release-x86_64 clean
-
-BIN := deezmarkdown
-FILE ?=
-OUT ?= /tmp/claude/shot.png
+.PHONY: help setup dev run build install uninstall test lint fmt check clean
 
 help: ## Show this help
 	@echo "usage: make <target> [FILE=path.md]"
 	@echo
-	@grep -E '^[a-zA-Z_0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
-build: ## Debug build
-	cargo build
+setup: ## Install JS dependencies
+	npm install
 
-release: ## Optimized build (target/release/deezmarkdown)
-	cargo build --release
+dev: ## Hot-reloading dev app (frontend changes apply without a rebuild)
+	npm run tauri -- dev
 
-run: ## Run debug build, optionally opening FILE=path.md
-	cargo run -- $(FILE)
+run: ## Run the dev app on a file: make run FILE=path.md
+	npm run tauri -- dev -- -- $(FILE)
 
-shot: release ## Save a PNG of the app: make shot FILE=x.md OUT=/tmp/claude/out.png
-	./target/release/$(BIN) --screenshot $(OUT) $(FILE)
+build: ## Optimized app bundle (src-tauri/target/release/bundle)
+	npm run tauri -- build
 
-test: ## Run unit tests
-	cargo test
+install: ## Copy the optimized binary into ~/.cargo/bin
+	npm run tauri -- build --no-bundle
+	install -d $(HOME)/.cargo/bin
+	install -m 755 src-tauri/target/release/deezmarkdown $(HOME)/.cargo/bin/deezmarkdown
 
-lint: ## Run clippy with warnings as errors
-	cargo clippy --all-targets -- -D warnings
+uninstall: ## Remove the installed binary
+	rm -f $(HOME)/.cargo/bin/deezmarkdown
 
-fmt: ## Format the code
-	cargo fmt
+test: ## Run frontend and backend unit tests
+	npm test
+	cd src-tauri && cargo test
+
+lint: ## Typecheck TypeScript and run clippy with warnings as errors
+	npm run typecheck
+	cd src-tauri && cargo clippy --all-targets -- -D warnings
+
+fmt: ## Format the Rust code
+	cd src-tauri && cargo fmt
 
 check: ## Verify formatting, lint and tests (CI-style)
-	cargo fmt --check
+	cd src-tauri && cargo fmt --check
 	$(MAKE) lint
 	$(MAKE) test
 
-install: release ## Install deezmarkdown into ~/.cargo/bin (reuses the target/ cache)
-	install -d $(HOME)/.cargo/bin
-	install -m 755 target/release/$(BIN) $(HOME)/.cargo/bin/$(BIN)
-
-uninstall: ## Remove the installed binary
-	rm -f $(HOME)/.cargo/bin/$(BIN)
-
-release-x86_64: ## Optimized build for Intel macs
-	cargo build --release --target x86_64-apple-darwin
-
 clean: ## Remove build artifacts
-	cargo clean
+	rm -rf dist
+	cd src-tauri && cargo clean

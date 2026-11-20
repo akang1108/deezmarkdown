@@ -5,92 +5,73 @@ Minimal markdown editor with a single live pane, in the style of Obsidian and Ma
 - Markdown renders as you type.
 - The line under the cursor shows its raw syntax for editing.
 - Vim keybindings are on by default.
-- Tables render with a header and row rules, and their source stays column-aligned.
+- Built with Tauri 2 and CodeMirror 6 for macOS, Windows and Linux.
 
 ## Usage
 
 ```sh
+make setup
 make install
 deezmarkdown notes.md
 deezmarkdown --no-vim notes.md
 ```
 
 - A path that doesn't exist yet opens an empty document bound to that path.
-- `Cmd+S` saves, `Cmd+Shift+S` saves as, `Cmd+O` opens.
+- `Cmd/Ctrl+S` saves, `Cmd/Ctrl+Shift+S` saves as, `Cmd+O` (`Ctrl+Shift+O` on Windows/Linux) opens.
+- Drag a file onto the window to open it.
+- `Cmd/Ctrl+Alt+V` toggles vim mode.
+- The theme follows the OS light or dark setting.
 
 ## Vim mode
 
+- Provided by `@replit/codemirror-vim`.
 - Starts in normal mode; `--no-vim` gives a plain editor.
-- Motions: `h j k l`, `w b e` (and `W B E`), `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `Ctrl-D/U/F/B`.
-- Operators: `d c y` with any motion, doubled (`dd`) for lines, plus `iw`/`aw`.
-- Shortcuts: `x X s S D C Y p P J ~ r`.
-- Insert: `i a I A o O`; `Esc` or `Ctrl-[` leaves.
-- Visual: `v` (characters) and `V` (lines), with `d y c x s p o`.
-- Undo and redo: `u` and `Ctrl-R`.
-- Counts work everywhere, e.g. `3dw`, `5j`.
-- Mouse selections enter visual mode.
+- `:w`, `:q`, `:wq` and `:x` are wired to save and quit.
+- `/` search, text objects, `.` repeat, macros and registers come from the library.
 
-### Search
+## Rendering
 
-- `/` searches forward, `?` backward; `Enter` confirms, `Esc` cancels.
-- `n` and `N` repeat; `*` and `#` search the word under the cursor.
-- Matches highlight as you type; `Esc` in normal mode clears them.
-- Search is literal text, case-insensitive unless the pattern has an uppercase letter.
-- Search works as a motion (`d/foo<Enter>`) and extends a visual selection.
-
-### Not supported
-
-- `:` commands: save with `Cmd+S`.
-- `.` repeat, macros, named registers, regex search.
-- Text objects other than `iw`/`aw`.
-- `gj`/`gk`: `j`/`k` move by logical lines.
-- Yanks stay in the editor's own register, not the system clipboard.
-
-## Tables
-
-- A table shows as raw source while the cursor is inside it.
-- Leaving it aligns every column to its longest cell, using one space of padding.
-- Opening a file aligns its tables in memory only; the file changes when you save.
-- Column alignment (`:--`, `:-:`, `--:`) is kept and applied to cell text.
-- Tables are left unformatted in three cases:
-  - A row has more cells than the header.
-  - The delimiter row is invalid.
-  - The table is indented or quoted.
-- Cell widths use Unicode display width; fonts that render CJK or emoji off-grid can still look ragged.
-- Inline syntax inside cells (`**bold**`, links) stays visible so columns keep lining up.
+- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, lists, task checkboxes, rules, tables.
+- Code blocks are syntax highlighted by language.
+- Clicking a checkbox toggles it in the source.
+- A table shows as a rendered grid until the cursor enters it, then as raw source.
+- Clicking a rendered table cell puts the cursor in that cell's source.
 
 ## Make targets
 
 - `make` lists all targets.
-- `make run FILE=notes.md` runs the debug build on a file.
-- `make check` runs fmt, clippy and tests.
+- `make dev` runs the app with hot reload.
+- `make run FILE=notes.md` runs the dev app on a file.
+- `make check` runs typecheck, clippy and all tests.
 
 ## Build
 
 ```sh
-cargo build --release
+make build
 ```
 
-- Output: `target/release/deezmarkdown`
-- Other targets: `cargo build --release --target <triple>`
+- Output: `src-tauri/target/release/bundle`
+- Needs Node 20+ and Rust 1.93+.
+- Linux needs WebKitGTK; see the Tauri prerequisites.
 
 ## Limitations
 
-- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, tables.
-- Not rendered yet: images, task-list checkboxes, rules (shown as raw text).
-- Tables wider than the editor column wrap, and then keep visible pipes and lose their column lines.
-- Plain binary: no `.app` bundle, Dock icon or `.md` file association.
-- Dark theme only.
+- Images are not rendered; their source stays visible.
+- Table source is no longer auto-aligned (the egui version did this).
+- No `--help` flag and no `--screenshot` mode; unknown flags are ignored.
+- Tables nested in quotes or lists stay as raw source.
+- Vim `Ctrl-O` is free on Windows/Linux; Open is `Ctrl+Shift+O` there.
+- Links don't open on click yet.
+- The app icon is a placeholder.
+- Rendering depends on the OS webview, so fonts and spacing differ slightly per platform.
 
 ## Layout
 
-- `src/document.rs`: file-backed text + dirty tracking
-- `src/app.rs`: window, shortcuts, dialogs
-- `src/theme.rs`: colors and fonts
-- `src/markdown.rs`: markdown source to per-run style flags
-- `src/vim.rs`: modal editing engine, independent of egui
-- `src/search.rs`: literal search with smartcase
-- `src/table.rs`: table column alignment and cursor remapping
-- `src/ui/live_format.rs`: style flags to egui text layout
-- `src/ui/`: editor and status bar
-- `assets/fonts/`: bundled Inter (OFL)
+- `src/main.ts`: editor setup, open/save flow, app wiring
+- `src/livePreview.ts`: syntax tree to hide/style/widget decorations
+- `src/tableModel.ts`: table parsing and inline rendering for cells
+- `src/vimMode.ts`: vim extension, ex commands, mode label
+- `src/bridge.ts`: Tauri calls, with browser fallbacks
+- `src/styles.css`: theme and all visual styling
+- `src-tauri/src/`: file I/O, launch args, native menu
+- `public/fonts/`: bundled Inter (OFL)
