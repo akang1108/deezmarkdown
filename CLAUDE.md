@@ -1,40 +1,32 @@
 # deezmarkdown
 
-- Rust + eframe/egui 0.35 markdown editor with a single live-preview pane.
+- Tauri 2 + CodeMirror 6 markdown editor with a single live-preview pane.
+- Rust backend in `src-tauri/`, TypeScript frontend in `src/`.
 - Usage, layout and limitations: [README.md](README.md)
 
 ## Commands
 
 - `make` lists targets.
-- `make check` runs fmt, clippy (`-D warnings`) and tests; run before committing.
-- `make run FILE=x.md` runs the debug build.
+- `make check` runs typecheck, clippy (`-D warnings`) and all tests; run before committing.
+- `make dev` runs the hot-reload app; `make run FILE=x.md` opens a file.
 
 ## Gotchas
 
-- OS screen capture is blocked here, but the app can capture itself.
-  - `make shot FILE=x.md OUT=/tmp/claude/shot.png` saves a PNG, then view it with Read.
-  - It uses `--screenshot` (`src/screenshot.rs`), which reads back egui's own framebuffer.
-  - Only the initial state is captured; it can't drive keys, vim modes or the cursor yet.
-- Live rendering is a `TextEdit` layouter: `src/markdown.rs` (flags) → `src/ui/live_format.rs` (layout).
-- The layouter must parse the text it is given, not a cached copy.
-  - Text can change mid-frame, so stale byte ranges would panic.
-- Hidden syntax is shrunk and made transparent, never removed.
-  - Removing it would break cursor and char-index math.
-- Code block boxes and the caret are painted in `src/ui/editor.rs`.
-  - Egui's own caret is disabled in `src/theme.rs`.
-- Egui is pinned to 0.35 by the toolchain (Rust 1.93).
-  - Newer egui needs Rust 1.95+.
-- `make install` reuses `target/`; `cargo install` would rebuild all dependencies.
-- Vim mode is a pure state machine in `src/vim.rs`; `src/ui/editor.rs` feeds it keys.
-  - Outside insert mode it owns the cursor and writes it back to the `TextEdit` state.
-  - A cursor the widget moved itself (mouse) is adopted on the next frame.
-  - Insert mode leaves typing to egui and only watches `Esc`.
-  - Events it handles are removed from `ctx.input` so the widget never sees them.
-- Tables are aligned by rewriting the text, not by layout tricks.
-  - `align_idle_tables` in `src/ui/editor.rs` reformats tables the cursor is outside.
-  - It remaps the stored cursor, and runs before vim so vim adopts the new position.
-  - `tidy_tables` in `src/app.rs` aligns on load without marking the document dirty.
-- The cursor inside any table line reveals the whole table as raw source.
-  - `live_format::expand_to_tables` widens the active range.
-  - Compare ranges built the same way, or the end-of-frame repaint check loops forever.
-- Table cells keep inline syntax visible because hiding it would break column alignment.
+- OS screen capture is blocked here, so check visuals in headless Chromium instead.
+  - Run `npx vite --port 1420`, then drive the page with `playwright-core` from `/tmp/claude/`.
+  - Browsers live in `~/Library/Caches/ms-playwright`; use the `chrome-headless-shell` binary.
+  - In dev, `window.__deez` exposes `{ view, load(text, path) }` to set a document.
+  - Native calls are no-ops in a plain browser (`inTauri` in `src/bridge.ts`).
+- Live rendering is one `StateField` in `src/livePreview.ts` built from the lezer syntax tree.
+  - It must be a field, not a plugin, because tables are block-replace decorations.
+- Markup is hidden with replace decorations except on lines the selection touches.
+- The cursor anywhere in a table reveals its raw source; otherwise a `TableWidget` renders it.
+- CodeMirror's base theme beats plain `.cm-*` selectors.
+  - Prefix overrides with `.cm-editor`, e.g. `.cm-editor .cm-content`.
+- Vim mode is `@replit/codemirror-vim` in a `Compartment`; `Mod-Alt-v` toggles it.
+- The native menu has no Undo/Redo on purpose.
+  - A native undo would bypass CodeMirror's history.
+- Quit is a custom menu item so the unsaved-changes prompt still runs.
+- The window starts hidden and is shown after the first render to avoid a white flash.
+- Dirty state is `doc.eq(savedDoc)`, which is cheap because CodeMirror shares unchanged text nodes.
+- Rust 1.93 toolchain; check new Tauri crates still build before bumping.
