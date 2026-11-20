@@ -1,8 +1,12 @@
 mod app;
 mod document;
 mod markdown;
+mod screenshot;
+mod search;
+mod table;
 mod theme;
 mod ui;
+mod vim;
 
 use std::path::PathBuf;
 
@@ -11,15 +15,21 @@ use document::Document;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    let initial = std::env::args_os().nth(1);
-    if matches!(
-        initial.as_deref().and_then(|a| a.to_str()),
-        Some("-h" | "--help")
-    ) {
-        println!("usage: deezmarkdown [file.md]");
-        return Ok(());
+    let mut initial = None;
+    let mut vim = true;
+    let mut shot = None;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("-h" | "--help") => {
+                println!("usage: deezmarkdown [--no-vim] [--screenshot out.png] [file.md]");
+                return Ok(());
+            }
+            Some("--no-vim") => vim = false,
+            Some("--screenshot") => shot = args.next().map(PathBuf::from),
+            _ => initial = Some(PathBuf::from(arg)),
+        }
     }
-    let initial = initial.map(PathBuf::from);
 
     let (doc, error) = match initial {
         Some(path) => match Document::open(&path) {
@@ -43,6 +53,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "deezmarkdown",
         options,
-        Box::new(move |cc| Ok(Box::new(DeezMarkdown::new(cc, doc, error)))),
+        Box::new(move |cc| Ok(Box::new(DeezMarkdown::new(cc, doc, error, vim, shot)))),
     )
 }

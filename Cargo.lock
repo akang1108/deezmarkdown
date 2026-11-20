@@ -716,8 +716,10 @@ name = "deezmarkdown"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "image",
  "pulldown-cmark",
  "rfd",
+ "unicode-width",
 ]
 
 [[package]]

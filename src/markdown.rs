@@ -19,8 +19,15 @@ pub struct Flags {
     pub fence: bool,
     pub link: bool,
     pub quote: bool,
+    /// The `-`, `*`, `+` or `1.` that starts a list item; stays visible but accented.
+    pub list_marker: bool,
     /// Syntax characters (`**`, `#`, `[`…) that are hidden unless the cursor is on their line.
     pub marker: bool,
+    pub table: bool,
+    pub table_head: bool,
+    pub table_pipe: bool,
+    /// The `|---|---|` delimiter row, collapsed unless the cursor is in the table.
+    pub table_rule: bool,
 }
 
 /// A stretch of text sharing one style, never spanning a line break.
@@ -56,8 +63,17 @@ pub fn runs(text: &str) -> Vec<Run> {
 
 /// Line ranges of each code block (fences included), in document order.
 pub fn code_block_lines(runs: &[Run]) -> Vec<RangeInclusive<usize>> {
+    block_lines(runs, |f| f.code_block)
+}
+
+/// Line ranges of each blockquote, in document order.
+pub fn quote_lines(runs: &[Run]) -> Vec<RangeInclusive<usize>> {
+    block_lines(runs, |f| f.quote)
+}
+
+fn block_lines(runs: &[Run], pick: impl Fn(&Flags) -> bool) -> Vec<RangeInclusive<usize>> {
     let mut blocks: Vec<RangeInclusive<usize>> = Vec::new();
-    for run in runs.iter().filter(|r| r.flags.code_block) {
+    for run in runs.iter().filter(|r| pick(&r.flags)) {
         match blocks.last_mut() {
             Some(b) if run.line <= *b.end() + 1 => {
                 *b = *b.start()..=run.line.max(*b.end());
@@ -66,6 +82,20 @@ pub fn code_block_lines(runs: &[Run]) -> Vec<RangeInclusive<usize>> {
         }
     }
     blocks
+}
+
+/// Line ranges of each table (header and delimiter rows included), in document order.
+pub fn table_lines(runs: &[Run]) -> Vec<RangeInclusive<usize>> {
+    let mut tables: Vec<RangeInclusive<usize>> = Vec::new();
+    for run in runs.iter().filter(|r| r.flags.table) {
+        match tables.last_mut() {
+            Some(t) if run.line <= *t.end() + 1 => {
+                *t = *t.start()..=run.line.max(*t.end());
+            }
+            _ => tables.push(run.line..=run.line),
+        }
+    }
+    tables
 }
 
 fn byte_flags(text: &str) -> Vec<Flags> {
@@ -107,9 +137,21 @@ fn byte_flags(text: &str) -> Vec<Flags> {
                     mark_fence_lines(text, &mut flags, &range);
                 }
             }
+            Tag::Table(_) => {
+                paint(&mut flags, range.clone(), |f| f.table = true);
+                mark_table_syntax(text, &mut flags, &range);
+            }
             Tag::Link { .. } | Tag::Image { .. } => {
                 paint(&mut flags, range.clone(), |f| f.link = true);
                 mark_link_syntax(text, &mut flags, &range);
+            }
+            Tag::Item => {
+                let token = text[range.clone()]
+                    .find(char::is_whitespace)
+                    .unwrap_or(range.len());
+                paint(&mut flags, range.start..range.start + token, |f| {
+                    f.list_marker = true;
+                });
             }
             Tag::BlockQuote(_) => {
                 paint(&mut flags, range.clone(), |f| f.quote = true);
@@ -190,6 +232,32 @@ fn mark_link_syntax(text: &str, flags: &mut [Flags], range: &Range<usize>) {
     mark(flags, range.start + close..range.end);
 }
 
+fn mark_table_syntax(text: &str, flags: &mut [Flags], range: &Range<usize>) {
+    let mut offset = range.start;
+    for (index, line) in text[range.clone()].split_inclusive('\n').enumerate() {
+        match index {
+            0 => paint(
+                flags,
+                offset..offset + line.trim_end_matches('\n').len(),
+                |f| {
+                    f.table_head = true;
+                },
+            ),
+            1 => paint(flags, offset..offset + line.len(), |f| f.table_rule = true),
+            _ => {}
+        }
+        let mut backslashes = 0;
+        for (i, byte) in line.bytes().enumerate() {
+            // An escaped pipe belongs to the cell text, not the grid.
+            if byte == b'|' && backslashes % 2 == 0 {
+                flags[offset + i].table_pipe = true;
+            }
+            backslashes = if byte == b'\\' { backslashes + 1 } else { 0 };
+        }
+        offset += line.len();
+    }
+}
+
 fn mark_quote_prefixes(text: &str, flags: &mut [Flags], range: &Range<usize>) {
     let mut offset = range.start;
     for line in text[range.clone()].split_inclusive('\n') {
@@ -212,6 +280,21 @@ mod tests {
             .find(|r| r.range.contains(&at))
             .unwrap_or_else(|| panic!("no run at {at}"))
             .flags
+    }
+
+    #[test]
+    fn list_item_marks_bullet_and_ordinal() {
+        let text = "- a\n1. b\n";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "- ").list_marker);
+        assert!(!flags_of(text, &r, "a").list_marker);
+        assert!(flags_of(text, &r, "1.").list_marker);
+    }
+
+    #[test]
+    fn quote_lines_group_consecutive_lines() {
+        let r = runs("> a\n> b\n\nc\n");
+        assert_eq!(quote_lines(&r), vec![0..=1]);
     }
 
     #[test]
@@ -277,6 +360,34 @@ mod tests {
         assert!(flags_of(text, &r, "> a").marker);
         assert!(flags_of(text, &r, "> b").marker);
         assert!(flags_of(text, &r, "a").quote);
+    }
+
+    #[test]
+    fn table_flags_head_rule_and_pipes() {
+        let text = "intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nafter\n";
+        let r = runs(text);
+        assert!(flags_of(text, &r, "| a").table_head);
+        assert!(flags_of(text, &r, "| a").table_pipe);
+        assert!(!flags_of(text, &r, "a |").table_pipe);
+        assert!(flags_of(text, &r, "|---").table_rule);
+        let body = flags_of(text, &r, "1 ");
+        assert!(body.table && !body.table_head && !body.table_rule);
+        assert!(!flags_of(text, &r, "intro").table);
+        assert!(!flags_of(text, &r, "after").table);
+    }
+
+    #[test]
+    fn escaped_pipe_is_cell_text() {
+        let text = "| a \\| b | c |\n|---|---|\n";
+        let r = runs(text);
+        assert!(!flags_of(text, &r, "\\|").table_pipe);
+        assert!(flags_of(text, &r, "| c").table_pipe);
+    }
+
+    #[test]
+    fn table_lines_cover_whole_table() {
+        let text = "x\n\n| a |\n|---|\n| 1 |\n\ny\n\n| b |\n|---|\n";
+        assert_eq!(table_lines(&runs(text)), vec![2..=4, 8..=9]);
     }
 
     #[test]

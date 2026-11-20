@@ -6,7 +6,9 @@ edition = "2024"
 [dependencies]
 eframe = "0.35.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.18.0"
+unicode-width = "0.2.3"
 
 [profile.release]
 strip = true

@@ -1,8 +1,9 @@
 .DEFAULT_GOAL := help
-.PHONY: help build release run test lint fmt check install uninstall release-x86_64 clean
+.PHONY: help build release run shot test lint fmt check install uninstall release-x86_64 clean
 
 BIN := deezmarkdown
 FILE ?=
+OUT ?= /tmp/claude/shot.png
 
 help: ## Show this help
 	@echo "usage: make <target> [FILE=path.md]"
@@ -17,6 +18,9 @@ release: ## Optimized build (target/release/deezmarkdown)
 
 run: ## Run debug build, optionally opening FILE=path.md
 	cargo run -- $(FILE)
+
+shot: release ## Save a PNG of the app: make shot FILE=x.md OUT=/tmp/claude/out.png
+	./target/release/$(BIN) --screenshot $(OUT) $(FILE)
 
 test: ## Run unit tests
 	cargo test

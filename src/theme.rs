@@ -23,12 +23,28 @@ pub const fn muted() -> Color32 {
     Color32::from_rgb(0x6b, 0x71, 0x80)
 }
 
+pub const fn quote_text() -> Color32 {
+    Color32::from_rgb(0x9a, 0xa0, 0xad)
+}
+
 pub const fn accent() -> Color32 {
     ACCENT
 }
 
 pub const fn caret() -> Color32 {
     Color32::from_rgb(0xc0, 0xde, 0xff)
+}
+
+pub const fn border() -> Color32 {
+    BORDER
+}
+
+pub const fn background() -> Color32 {
+    BACKGROUND
+}
+
+pub fn search_match() -> Color32 {
+    Color32::from_rgba_unmultiplied(0xe5, 0xc0, 0x7b, 0x66)
 }
 
 pub const fn code_background() -> Color32 {

@@ -3,8 +3,11 @@ use std::path::PathBuf;
 use eframe::egui::{self, Frame, Key, KeyboardShortcut, Margin, Modifiers, ViewportCommand};
 
 use crate::document::Document;
+use crate::screenshot::Screenshot;
+use crate::table;
 use crate::theme;
 use crate::ui::{editor, status_bar};
+use crate::vim::Vim;
 
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 const SAVE_AS: KeyboardShortcut =
@@ -17,6 +20,8 @@ pub struct DeezMarkdown {
     window_title: String,
     pending: Option<PendingAction>,
     generation: u64,
+    vim: Option<Vim>,
+    screenshot: Option<Screenshot>,
 }
 
 /// Action waiting on the user's answer to the unsaved-changes prompt.
@@ -27,14 +32,24 @@ enum PendingAction {
 }
 
 impl DeezMarkdown {
-    pub fn new(cc: &eframe::CreationContext<'_>, doc: Document, error: Option<String>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        doc: Document,
+        error: Option<String>,
+        vim: bool,
+        screenshot: Option<std::path::PathBuf>,
+    ) -> Self {
         theme::apply(&cc.egui_ctx);
+        let mut doc = doc;
+        tidy_tables(&mut doc);
         Self {
             doc,
             error,
             window_title: String::new(),
             pending: None,
             generation: 0,
+            vim: vim.then(Vim::default),
+            screenshot: screenshot.map(Screenshot::new),
         }
     }
 
@@ -104,9 +119,13 @@ impl DeezMarkdown {
 
     fn load(&mut self, path: PathBuf) {
         match Document::open(&path) {
-            Ok(doc) => {
+            Ok(mut doc) => {
+                tidy_tables(&mut doc);
                 self.doc = doc;
                 self.generation += 1;
+                if let Some(vim) = &mut self.vim {
+                    vim.reset();
+                }
                 self.error = None;
             }
             Err(e) => {
@@ -179,6 +198,13 @@ impl DeezMarkdown {
     }
 }
 
+/// Aligns tables on load without marking the document dirty, so opening a file never prompts to save.
+fn tidy_tables(doc: &mut Document) {
+    if let Some(tidy) = table::tidy(&doc.text) {
+        doc.text = tidy;
+    }
+}
+
 fn word_count(text: &str) -> usize {
     text.split_whitespace().count()
 }
@@ -189,6 +215,9 @@ impl eframe::App for DeezMarkdown {
         self.handle_shortcuts(&ctx);
         self.handle_close_request(&ctx);
         self.sync_window_title(&ctx);
+        if let Some(shot) = &mut self.screenshot {
+            shot.tick(&ctx);
+        }
 
         egui::Panel::bottom("status_bar")
             .exact_size(26.0)
@@ -205,18 +234,30 @@ impl eframe::App for DeezMarkdown {
                         dirty: self.doc.is_dirty(),
                         words: word_count(&self.doc.text),
                         error: self.error.as_deref(),
+                        vim: self.vim.as_ref().map(|vim| status_bar::VimStatus {
+                            mode: vim.mode().label(),
+                            line: vim
+                                .prompt_line()
+                                .or_else(|| vim.message().map(str::to_owned)),
+                            pending: vim.pending(),
+                        }),
                     },
                 );
             });
 
         egui::CentralPanel::default()
-            .frame(Frame::NONE)
+            .frame(Frame::NONE.fill(theme::background()))
             .show(ui, |ui| {
                 ui.add_enabled_ui(self.pending.is_none(), |ui| {
                     Frame::NONE
                         .inner_margin(Margin::same(theme::PANEL_MARGIN))
                         .show(ui, |ui| {
-                            if editor::show(ui, &mut self.doc.text, self.generation) {
+                            if editor::show(
+                                ui,
+                                &mut self.doc.text,
+                                self.generation,
+                                self.vim.as_mut(),
+                            ) {
                                 self.doc.mark_dirty();
                                 self.error = None;
                             }
