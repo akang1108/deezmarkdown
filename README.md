@@ -22,6 +22,7 @@ deezmarkdown --no-vim notes.md
 ```
 
 - A path that doesn't exist yet opens an empty document bound to that path.
+- `file://` URLs work in place of paths.
 - `Cmd/Ctrl+S` saves, `Cmd/Ctrl+Shift+S` saves as, `Cmd+O` (`Ctrl+Shift+O` on Windows/Linux) opens.
 - Drag a file onto the window to open it.
 - `Cmd/Ctrl+Alt+V` toggles vim mode.

@@ -25,6 +25,14 @@ pub fn launch_options(pending: State<PendingOpen>) -> LaunchOptions {
     options
 }
 
+/// Terminals and browsers hand out `file://` links for local documents.
+fn from_file_url(arg: &str) -> Option<String> {
+    let url = tauri::Url::parse(arg)
+        .ok()
+        .filter(|u| u.scheme() == "file")?;
+    Some(url.to_file_path().ok()?.to_string_lossy().into_owned())
+}
+
 /// Relative links and images are resolved from the document's path, which needs it to be absolute.
 fn absolute(base: &Path, path: &str) -> String {
     let mut out = PathBuf::new();
@@ -50,7 +58,7 @@ fn parse(args: impl Iterator<Item = String>) -> LaunchOptions {
             "--no-vim" => options.vim = false,
             // Launchers like macOS Gatekeeper pass `-psn_...` and tauri dev passes its own flags.
             other if other.starts_with('-') => {}
-            _ => options.path = Some(arg),
+            _ => options.path = Some(from_file_url(&arg).unwrap_or(arg)),
         }
     }
     options
@@ -119,6 +127,17 @@ mod tests {
         assert_eq!(absolute(base, "n.md"), "/home/me/docs/n.md");
         assert_eq!(absolute(base, "./../other/n.md"), "/home/me/other/n.md");
         assert_eq!(absolute(base, "/tmp/n.md"), "/tmp/n.md");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_urls_are_read_as_paths() {
+        let path = |arg| parse(args(&[arg])).path.unwrap();
+        assert_eq!(path("file:///tmp/n.md"), "/tmp/n.md");
+        assert_eq!(path("file:///tmp/my%20notes.md"), "/tmp/my notes.md");
+        assert_eq!(path("file://localhost/tmp/n.md"), "/tmp/n.md");
+        // Only URLs are decoded: a plain file may really have these characters in its name.
+        assert_eq!(path("100%20.md"), "100%20.md");
     }
 
     #[test]

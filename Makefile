@@ -14,7 +14,7 @@ dev: ## Hot-reloading dev app (frontend changes apply without a rebuild)
 
 # The dev app's working directory is src-tauri, so a relative FILE has to be made absolute here.
 run: ## Run the dev app on a file: make run FILE=path.md
-	@file="$(FILE)"; case "$$file" in ""|/*) ;; *) file="$(CURDIR)/$$file" ;; esac; \
+	@file="$(FILE)"; case "$$file" in ""|/*|file:*) ;; *) file="$(CURDIR)/$$file" ;; esac; \
 	npm run tauri -- dev -- -- $${file:+"$$file"}
 
 build: ## Optimized app bundle (src-tauri/target/release/bundle)
