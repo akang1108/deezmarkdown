@@ -222,6 +222,8 @@ html, body {
 .cm-rule { display: block; height: 1px; background: var(--border); margin: 0.2em 0; }
 
 .cm-table-raw { font-family: var(--font-mono); font-size: 0.88em; }
+/* Wrapped rows lose their columns, so the editor scrolls sideways instead. */
+.cm-editor .cm-line.cm-table-raw { white-space: pre; }
 /* A table wider than the text column spreads evenly into the window, then scrolls. */
 .cm-table-wrap {
   position: relative;
@@ -230,7 +232,7 @@ html, body {
   width: max-content;
   min-width: 100%;
   max-width: calc(100cqw - 32px);
-  padding: 10px 0;
+  padding: 10px 0 14px;
   overflow-x: auto;
   cursor: text;
 }
@@ -276,7 +278,7 @@ html, body {
 .cm-link { transition: text-decoration-thickness 0.1s; }
 .cm-link:hover { text-decoration-thickness: 2px; }
 
-.cm-scroller, #outline { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.cm-scroller, #outline, .cm-table-wrap { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }

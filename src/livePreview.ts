@@ -102,6 +102,8 @@ class TableWidget extends WidgetType {
 
     // Clicking a cell drops the cursor at that cell's source, which flips the table back to raw text.
     wrap.addEventListener("mousedown", (e) => {
+      // The scrollbar and the padding around the grid belong to the box, not to a cell.
+      if (!(e.target as HTMLElement).closest("td, th")) return;
       e.preventDefault();
       const href = (e.target as HTMLElement).closest<HTMLElement>("[data-href]")?.dataset.href;
       if (href && (e.metaKey || e.ctrlKey)) {
@@ -110,7 +112,7 @@ class TableWidget extends WidgetType {
       }
       const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-offset]");
       const base = view.posAtDOM(wrap);
-      const offset = cell ? Number(cell.dataset.offset) : 0;
+      const offset = Number(cell?.dataset.offset ?? 0);
       view.dispatch({ selection: { anchor: Math.min(base + offset, view.state.doc.length) } });
       view.focus();
     });
