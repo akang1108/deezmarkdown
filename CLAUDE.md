@@ -24,6 +24,8 @@
 - The cursor anywhere in a table reveals its raw source; otherwise a `TableWidget` renders it.
 - CodeMirror's base theme beats plain `.cm-*` selectors.
   - Prefix overrides with `.cm-editor`, e.g. `.cm-editor .cm-content`.
+- A rendered table is one block to vertical motion; `tableEntry` in `src/tableEdit.ts` steps into it.
+  - Vim needs its own patch to `findPosV`, or `dj` above a table deletes all of it.
 - No vertical `margin` on editor lines or block widgets; use padding.
   - CodeMirror doesn't measure margins, so arrow keys and clicks drift onto the wrong line.
 - Lezer emits no node for an empty table cell; use `splitRow` in `src/tableModel.ts` for columns.

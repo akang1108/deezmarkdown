@@ -32,7 +32,7 @@ import { livePreview } from "./livePreview";
 import { headingSlugs, jumpTo, outline, OutlinePanel } from "./outline";
 import { fileName, windowTitle } from "./session";
 import { StatusBar } from "./statusBar";
-import { nextCell, previousCell } from "./tableEdit";
+import { nextCell, previousCell, tableEntry } from "./tableEdit";
 import { defineExCommands, inNormalMode, vimExtension, watchMode } from "./vimMode";
 
 const vimSlot = new Compartment();
@@ -152,6 +152,7 @@ async function main(): Promise<void> {
         }),
         syntaxHighlighting(classHighlighter),
         livePreview,
+        tableEntry(),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on" }),
         EditorView.updateListener.of((update) => {

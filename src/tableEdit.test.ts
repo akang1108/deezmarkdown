@@ -3,7 +3,7 @@ import { EditorState, type Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
 import { describe, expect, it } from "vitest";
-import { nextCell, previousCell } from "./tableEdit";
+import { hopsTable, nextCell, previousCell, tableStop } from "./tableEdit";
 import { splitRow } from "./tableModel";
 
 function run(command: typeof nextCell, doc: string, cursor: number, crlf = false) {
@@ -74,5 +74,39 @@ describe("table Tab navigation", () => {
     const doc = "|a|b|\n|-|-|\n|1|2|3|";
     // Tab is still consumed, or the fallback would indent the table into a code block.
     expect(run(nextCell, doc, 1)).toMatchObject({ handled: true, text: doc });
+  });
+});
+
+describe("vertical movement into a table", () => {
+  const doc = "intro\n\n|a|b|\n|-|-|\n|1|2|\n\noutro";
+  const state = EditorState.create({ doc, extensions: [markdown({ extensions: GFM })] });
+  const line = (n: number) => state.doc.line(n);
+  const stop = (from: number, to: number) => {
+    const at = tableStop(state, line(from).from, line(to).from);
+    return at === null ? null : [state.doc.lineAt(at).number, at - state.doc.lineAt(at).from];
+  };
+
+  it("lands on the first row going down and the last row going up", () => {
+    expect(stop(2, 6)).toEqual([3, 0]);
+    expect(stop(6, 2)).toEqual([5, 0]);
+  });
+  it("leaves longer jumps and ordinary moves alone", () => {
+    expect(stop(1, 7)).toBeNull();
+    expect(stop(1, 2)).toBeNull();
+    expect(stop(2, 3)).toBeNull();
+  });
+  it("spots an on-screen move that overshot its line because of a table", () => {
+    // Lines 3-5 are the table.
+    expect(hopsTable(state, 2, 3, 6)).toBe(true);
+    expect(hopsTable(state, 6, 5, 2)).toBe(true);
+    // A count can carry the target past the table while the screen position overshoots further.
+    expect(hopsTable(state, 2, 6, 7)).toBe(true);
+    expect(hopsTable(state, 2, 3, 3)).toBe(false);
+    expect(hopsTable(state, 1, 2, 2)).toBe(false);
+    expect(hopsTable(state, 6, 7, 7)).toBe(false);
+  });
+  it("stops at the near row when the table ends the document", () => {
+    const end = EditorState.create({ doc: "x\n|a|\n|-|\n|1|", extensions: [markdown({ extensions: GFM })] });
+    expect(end.doc.lineAt(tableStop(end, 0, end.doc.length)!).number).toBe(2);
   });
 });
