@@ -2,6 +2,8 @@
 
 ![deezmarkdown icon](src-tauri/icons/128x128.png)
 
+![Typing Markdown, ticking a task, editing a table and using the outline](docs/demo.gif)
+
 Minimal markdown editor with a single live pane, in the style of Obsidian and MarkText.
 
 - Markdown renders as you type.
