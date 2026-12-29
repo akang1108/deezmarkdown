@@ -20,9 +20,12 @@
 - Live rendering is one `StateField` in `src/livePreview.ts` built from the lezer syntax tree.
   - It must be a field, not a plugin, because tables are block-replace decorations.
 - Markup is hidden with replace decorations except on lines the selection touches.
+  - Bullets and checkboxes stand in for their markers, so they reveal only when the selection touches the marker.
 - The cursor anywhere in a table reveals its raw source; otherwise a `TableWidget` renders it.
 - CodeMirror's base theme beats plain `.cm-*` selectors.
   - Prefix overrides with `.cm-editor`, e.g. `.cm-editor .cm-content`.
+- No vertical `margin` on editor lines or block widgets; use padding.
+  - CodeMirror doesn't measure margins, so arrow keys and clicks drift onto the wrong line.
 - Lezer emits no node for an empty table cell; use `splitRow` in `src/tableModel.ts` for columns.
 - `beforeDevCommand` must stay a bare `vite`.
   - Through `npm run dev`, closing the app leaves Vite orphaned on port 1420.

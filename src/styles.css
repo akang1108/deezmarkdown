@@ -150,6 +150,7 @@ html, body {
 .cm-h5, .cm-h6 { font-size: 1em; }
 .cm-h6 { color: var(--quote); }
 
+.cm-setext-underline { height: 0.5em; line-height: 0 !important; overflow: hidden; }
 .cm-strong { font-weight: 700; }
 .cm-em { font-style: italic; }
 .cm-strike { text-decoration: line-through; color: var(--quote); }
@@ -179,11 +180,13 @@ html, body {
   background: var(--code-bg);
   padding: 0 16px !important;
 }
-.cm-codeblock-first { border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 10px !important; margin-top: 6px; }
-.cm-codeblock-last { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 10px !important; margin-bottom: 6px; }
-.cm-codefence-hidden { height: 0.9em; line-height: 0 !important; overflow: hidden; padding-top: 0 !important; padding-bottom: 0 !important; }
-.cm-codefence-hidden.cm-codeblock-first { height: 14px; margin-top: 6px; }
-.cm-codefence-hidden.cm-codeblock-last { height: 14px; margin-bottom: 6px; }
+.cm-codeblock-first { border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 10px !important; }
+.cm-codeblock-last { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 10px !important; }
+.cm-codefence { color: var(--muted); }
+.cm-codefence.cm-codeblock-first { padding-top: 2px !important; }
+.cm-codefence.cm-codeblock-last { padding-bottom: 2px !important; }
+.cm-codefence-hidden[data-lang] { position: relative; }
+.cm-codefence-hidden[data-lang]::after { content: attr(data-lang); position: absolute; right: 14px; top: 4px; font-size: 0.85em; color: var(--muted); pointer-events: none; }
 
 .tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword { color: var(--tok-keyword); }
 .tok-string, .tok-string2, .tok-regexp { color: var(--tok-string); }
@@ -219,7 +222,7 @@ html, body {
 .cm-rule { display: block; height: 1px; background: var(--border); margin: 0.2em 0; }
 
 .cm-table-raw { font-family: var(--font-mono); font-size: 0.88em; }
-.cm-table-wrap { margin: 10px 0; overflow-x: auto; cursor: text; }
+.cm-table-wrap { padding: 10px 0; overflow-x: auto; cursor: text; }
 .cm-table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 .cm-table th, .cm-table td { padding: 7px 14px; border-bottom: 1px solid var(--border); text-align: left; }
 .cm-table th { font-weight: 700; border-bottom: 2px solid var(--border); }

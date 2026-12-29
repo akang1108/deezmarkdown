@@ -6,6 +6,7 @@ Minimal markdown editor with a single live pane, in the style of Obsidian and Ma
 
 - Markdown renders as you type.
 - The line under the cursor shows its raw syntax for editing.
+  - Bullets and checkboxes show theirs only when the cursor is on the marker.
 - Vim keybindings are on by default.
 - Built with Tauri 2 and CodeMirror 6 for macOS, Windows and Linux.
 

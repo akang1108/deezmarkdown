@@ -139,6 +139,8 @@ export function buildDecorations(state: EditorState): DecorationSet {
     const b = doc.lineAt(to).number;
     return spans.some(([x, y]) => x <= b && y >= a);
   };
+  /** For markers drawn as something else, only a cursor on the marker itself needs the source. */
+  const touches = (from: number, to: number): boolean => state.selection.ranges.some((r) => r.from <= to && r.to >= from);
   const hide = (from: number, to: number) => {
     if (to > from) items.push(HIDE.range(from, to));
   };
@@ -167,6 +169,12 @@ export function buildDecorations(state: EditorState): DecorationSet {
           const spaced = doc.sliceString(to, to + 1) === " ";
           hide(from, spaced ? to + 1 : to);
         }
+      } else if (name === "HeaderMark" && node.node.parent?.name.startsWith("SetextHeading")) {
+        const heading = node.node.parent;
+        if (!blockActive(heading.from, heading.to)) {
+          items.push(lineDeco("cm-setext-underline").range(doc.lineAt(from).from));
+          hide(from, to);
+        }
       } else if (name === "Blockquote") {
         eachLine(from, to, (lineFrom) => items.push(lineDeco("cm-quote").range(lineFrom)));
       } else if (name === "QuoteMark") {
@@ -182,17 +190,25 @@ export function buildDecorations(state: EditorState): DecorationSet {
           if (c.name === "CodeMark") marks.push({ from: c.from, to: c.to });
         }
         const hasClosing = fenced && marks.length >= 2;
+        const info = node.node.getChild("CodeInfo");
+        const lang = info ? doc.sliceString(info.from, info.to).split(/\s/)[0] : "";
         eachLine(from, to, (lineFrom, i, count) => {
           const line = doc.lineAt(lineFrom);
           let cls = "cm-codeblock";
           if (i === 0) cls += " cm-codeblock-first";
           if (i === count - 1) cls += " cm-codeblock-last";
           const isFence = fenced && (i === 0 || (hasClosing && i === count - 1));
-          if (isFence && !active) {
-            cls += " cm-codefence-hidden";
-            hide(line.from, line.to);
+          let attributes: Record<string, string> | undefined;
+          if (isFence) {
+            cls += " cm-codefence";
+            // Only the text is hidden; the line keeps its height so nothing moves when the cursor arrives.
+            if (!active) {
+              cls += " cm-codefence-hidden";
+              hide(line.from, line.to);
+              if (i === 0 && lang) attributes = { "data-lang": lang };
+            }
           }
-          items.push(lineDeco(cls).range(lineFrom));
+          items.push(Decoration.line({ class: cls, attributes }).range(lineFrom));
         });
         return fenced ? undefined : false;
       } else if (name === "InlineCode") {
@@ -260,14 +276,14 @@ export function buildDecorations(state: EditorState): DecorationSet {
         if (marker && marker.name === "TaskMarker") {
           const checked = /\[[xX]\]/.test(doc.sliceString(marker.from, marker.to));
           if (checked) mark(marker.to + 1, task!.to, "cm-task-done");
-          if (!lineActive(from)) {
+          if (!touches(from, marker.to)) {
             items.push(
               Decoration.replace({ widget: new CheckboxWidget(checked, marker.from - from) }).range(from, marker.to),
             );
           } else {
             mark(from, to, "cm-list-mark");
           }
-        } else if (parentList === "BulletList" && !lineActive(from)) {
+        } else if (parentList === "BulletList" && !touches(from, to)) {
           items.push(Decoration.replace({ widget: new BulletWidget() }).range(from, to));
         } else {
           mark(from, to, "cm-list-mark");

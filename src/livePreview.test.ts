@@ -43,6 +43,13 @@ describe("live preview", () => {
     expect(hidden(decorations(doc, 3))).not.toContainEqual([0, 2]);
   });
 
+  it("hides a setext underline until the cursor is in that heading", () => {
+    const doc = "Title\n-----\n\nbody";
+    expect(hidden(decorations(doc, doc.length))).toContainEqual([6, 11]);
+    expect(hidden(decorations(doc, 2))).not.toContainEqual([6, 11]);
+    expect(hidden(decorations(doc, 8))).not.toContainEqual([6, 11]);
+  });
+
   it("styles headings with a level class", () => {
     const found = decorations("## Two\n\nx", 9);
     expect(found.some((f) => f.cls.includes("cm-h2"))).toBe(true);
@@ -89,6 +96,25 @@ describe("live preview", () => {
     expect(inside.filter((f) => f.cls.includes("cm-codeblock"))).toHaveLength(3);
   });
 
+  it("labels a fence with its language only while the fence is hidden", () => {
+    const doc = "```ts title\nx\n```\n\nafter";
+    const labels = (cursor: number) => {
+      const state = EditorState.create({
+        doc,
+        selection: EditorSelection.single(cursor),
+        extensions: [markdown({ extensions: GFM }), livePreview],
+      });
+      const out: string[] = [];
+      buildDecorations(state).between(0, doc.length, (_from, _to, value) => {
+        const spec = value.spec as { attributes?: Record<string, string> };
+        if (spec.attributes?.["data-lang"]) out.push(spec.attributes["data-lang"]);
+      });
+      return out;
+    };
+    expect(labels(doc.length)).toEqual(["ts"]);
+    expect(labels(12)).toEqual([]);
+  });
+
   it("renders task items as checkbox widgets", () => {
     const doc = "- [x] done\n- [ ] todo\n\nend";
     const found = decorations(doc, doc.length);
@@ -98,6 +124,18 @@ describe("live preview", () => {
   it("renders bullets as widgets", () => {
     const doc = "- one\n- two\n\nend";
     expect(decorations(doc, doc.length).filter((f) => f.widget === "BulletWidget")).toHaveLength(2);
+  });
+
+  it("keeps bullets and checkboxes rendered until the cursor is on the marker", () => {
+    const widgets = (doc: string, cursor: number) => decorations(doc, cursor).filter((f) => f.widget).length;
+    // Cursor in the item's text.
+    expect(widgets("- one", 3)).toBe(1);
+    expect(widgets("- [ ] todo", 8)).toBe(1);
+    // Cursor on either edge of or inside the marker.
+    expect(widgets("- one", 0)).toBe(0);
+    expect(widgets("- one", 1)).toBe(0);
+    expect(widgets("- [ ] todo", 3)).toBe(0);
+    expect(widgets("- [ ] todo", 5)).toBe(0);
   });
 
   it("handles an unterminated fence without hiding its content", () => {
