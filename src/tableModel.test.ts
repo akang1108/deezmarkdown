@@ -52,3 +52,16 @@ describe("table model", () => {
     expect(el.querySelector("a")?.getAttribute("data-href")).toBe("http://x.y");
   });
 });
+
+describe("renderInline links", () => {
+  it("shows bare URLs and strips angle brackets", () => {
+    const html = (text: string) => {
+      const box = document.createElement("div");
+      box.append(renderInline(text));
+      return box;
+    };
+    expect(html("https://bare.com").textContent).toBe("https://bare.com");
+    expect(html("<https://a.b>").textContent).toBe("https://a.b");
+    expect(html("[a](<https://x.com>)").querySelector("a")!.dataset.href).toBe("https://x.com");
+  });
+});

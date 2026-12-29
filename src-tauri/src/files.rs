@@ -13,6 +13,34 @@ pub fn write_file(path: String, text: String) -> Result<(), String> {
     write(Path::new(&path), &text).map_err(|e| format!("{path}: {e}"))
 }
 
+/// Raw bytes of a local picture referenced by the document.
+// Async so a slow disk or share can't freeze the window.
+#[tauri::command(async)]
+pub fn read_image(path: String) -> Result<tauri::ipc::Response, String> {
+    image_bytes(Path::new(&path))
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| format!("{path}: {e}"))
+}
+
+/// Restricted to picture extensions and regular files so a document can't pull in arbitrary or endless input.
+fn image_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    const EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
+    const MAX_BYTES: u64 = 20 * 1024 * 1024;
+    let invalid = |why| std::io::Error::new(ErrorKind::InvalidInput, why);
+    let is_picture = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    if !is_picture {
+        return Err(invalid("not an image file"));
+    }
+    let meta = fs::metadata(path)?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return Err(invalid("not a regular file under 20 MB"));
+    }
+    fs::read(path)
+}
+
 fn read(path: &Path) -> std::io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
@@ -102,6 +130,18 @@ mod tests {
         let path = dir.join("bin.md");
         fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
         assert!(read(&path).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn images_are_limited_to_picture_files() {
+        let dir = temp_dir("image");
+        fs::write(dir.join("a.PNG"), [1, 2, 3]).unwrap();
+        fs::write(dir.join("secret.txt"), "no").unwrap();
+        fs::create_dir(dir.join("folder.png")).unwrap();
+        assert_eq!(image_bytes(&dir.join("a.PNG")).unwrap(), [1, 2, 3]);
+        assert!(image_bytes(&dir.join("secret.txt")).is_err());
+        assert!(image_bytes(&dir.join("folder.png")).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

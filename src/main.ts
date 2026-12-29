@@ -4,7 +4,7 @@ import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Text } from "@codemirror/state";
-import { drawSelection, EditorView, keymap } from "@codemirror/view";
+import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { GFM } from "@lezer/markdown";
 import "./styles.css";
@@ -16,6 +16,7 @@ import {
   onFileDrop,
   onMenu,
   onOpenPath,
+  openExternal,
   pickOpenPath,
   pickSavePath,
   readFile,
@@ -24,12 +25,26 @@ import {
   writeFile,
 } from "./bridge";
 import { askUnsaved, showError } from "./dialog";
+import { insertLink, toggleBold, toggleCode, toggleItalic, toggleStrike } from "./format";
+import { clearImageCache, docPath } from "./images";
+import { classifyHref, linkAt, openLink } from "./links";
 import { livePreview } from "./livePreview";
+import { headingSlugs, jumpTo, outline, OutlinePanel } from "./outline";
 import { fileName, windowTitle } from "./session";
 import { StatusBar } from "./statusBar";
-import { defineExCommands, vimExtension, watchMode } from "./vimMode";
+import { nextCell, previousCell } from "./tableEdit";
+import { defineExCommands, inNormalMode, vimExtension, watchMode } from "./vimMode";
 
 const vimSlot = new Compartment();
+const pathSlot = new Compartment();
+
+const isMac = navigator.platform.startsWith("Mac");
+const openShortcut = isMac ? "⌘O" : "Ctrl+Shift+O";
+const DEFAULT_FONT_SIZE = 16;
+
+// Outside macOS these chords are Ctrl keys, which vim's normal mode owns.
+const format = (command: (view: EditorView) => boolean) => (view: EditorView) =>
+  (isMac || !inNormalMode(view)) && command(view);
 
 function usesCrlf(text: string): boolean {
   return text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
@@ -43,13 +58,51 @@ async function main(): Promise<void> {
   let savedDoc: Text | null = null;
   let lastTitle = "";
 
-  const status = new StatusBar(document.getElementById("status")!);
+  const outlinePanel = new OutlinePanel(document.getElementById("outline")!, () => view);
+  const toggleOutline = () => {
+    outlinePanel.setOpen(!outlinePanel.open);
+    localStorage.setItem("outline", outlinePanel.open ? "open" : "closed");
+  };
+  const status = new StatusBar(document.getElementById("status")!, toggleOutline);
+
+  let fontSize = Number(localStorage.getItem("fontSize")) || DEFAULT_FONT_SIZE;
+  const setFontSize = (size: number) => {
+    fontSize = Math.min(28, Math.max(11, size));
+    localStorage.setItem("fontSize", String(fontSize));
+    document.documentElement.style.setProperty("--font-size", `${fontSize}px`);
+  };
+  setFontSize(fontSize);
+
+  const jumpToSlug = (slug: string) => {
+    const headings = outline(view.state);
+    const found = headings[headingSlugs(headings.map((h) => h.text)).indexOf(slug)];
+    if (found) jumpTo(view, found.from);
+    else showError(`No heading matches #${slug}`);
+  };
+
+  const follow = (href: string) => {
+    const target = classifyHref(href, path);
+    if (target.kind === "web") {
+      openExternal(target.url).catch((e) => showError(`Could not open link: ${String(e)}`));
+    } else if (target.kind === "file") {
+      void openPath(target.path, true).then((opened) => {
+        if (opened && target.slug) jumpToSlug(target.slug);
+      });
+    } else if (target.kind === "anchor") {
+      jumpToSlug(target.slug);
+    } else if (target.kind === "unsaved") {
+      showError("Save the document before following relative links");
+    } else {
+      showError(`Only web, mail and Markdown links can be opened: ${href}`);
+    }
+  };
 
   const isDirty = () => savedDoc !== null && !view.state.doc.eq(savedDoc);
 
   const refresh = () => {
     const dirty = isDirty();
     status.update(view.state, { path, dirty, vimMode });
+    outlinePanel.update();
     const title = windowTitle(path, dirty);
     if (title !== lastTitle) {
       lastTitle = title;
@@ -67,7 +120,32 @@ async function main(): Promise<void> {
         history(),
         drawSelection(),
         search({ top: true }),
-        keymap.of([...searchKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
+        pathSlot.of(docPath.of(path)),
+        openLink.of(follow),
+        placeholder(`Start writing, or press ${openShortcut} to open a file`),
+        keymap.of([
+          { key: "Mod-b", run: format(toggleBold) },
+          { key: "Mod-i", run: format(toggleItalic) },
+          { key: "Mod-e", run: format(toggleCode) },
+          { key: "Mod-Shift-x", run: format(toggleStrike) },
+          { key: "Mod-k", run: format(insertLink) },
+          { key: "Tab", run: nextCell, shift: previousCell },
+          ...searchKeymap,
+          ...historyKeymap,
+          indentWithTab,
+          ...defaultKeymap,
+        ]),
+        EditorView.domEventHandlers({
+          mousedown: (event, view) => {
+            const link = (event.target as HTMLElement).closest(".cm-link");
+            if (!link || !(isMac ? event.metaKey : event.ctrlKey)) return false;
+            const href = linkAt(view.state, view.posAtDOM(link));
+            if (!href) return false;
+            event.preventDefault();
+            follow(href);
+            return true;
+          },
+        }),
         markdown({
           extensions: GFM,
           codeLanguages: (info) => LanguageDescription.matchLanguageName(languages, info, true),
@@ -90,8 +168,9 @@ async function main(): Promise<void> {
   });
 
   const load = (text: string, newPath: string | null) => {
-    view.setState(createState(text));
+    clearImageCache();
     path = newPath;
+    view.setState(createState(text));
     savedDoc = view.state.doc;
     watchMode(view, (label) => {
       vimMode = label;
@@ -109,6 +188,7 @@ async function main(): Promise<void> {
       showError(`Could not save: ${String(e)}`);
       return false;
     }
+    if (target !== path) view.dispatch({ effects: pathSlot.reconfigure(docPath.of(target)) });
     path = target;
     savedDoc = doc;
     refresh();
@@ -141,12 +221,20 @@ async function main(): Promise<void> {
     return pendingConfirm;
   };
 
-  const openPath = async (target: string): Promise<void> => {
-    if (!(await confirmDiscard())) return;
+  const openPath = async (target: string, mustExist = false): Promise<boolean> => {
+    if (!(await confirmDiscard())) return false;
     try {
-      load((await readFile(target)) ?? "", target);
+      const text = await readFile(target);
+      // A broken link must not turn into a new empty document.
+      if (text === null && mustExist) {
+        showError(`File not found: ${target}`);
+        return false;
+      }
+      load(text ?? "", target);
+      return true;
     } catch (e) {
       showError(`Could not open: ${String(e)}`);
+      return false;
     }
   };
 
@@ -172,6 +260,10 @@ async function main(): Promise<void> {
     save,
     "save-as": saveAs,
     "toggle-vim": toggleVim,
+    "toggle-outline": toggleOutline,
+    "zoom-in": () => setFontSize(fontSize + 1),
+    "zoom-out": () => setFontSize(fontSize - 1),
+    "zoom-reset": () => setFontSize(DEFAULT_FONT_SIZE),
     quit,
   };
 
@@ -189,11 +281,12 @@ async function main(): Promise<void> {
     }
   }
   refresh();
+  outlinePanel.setOpen(localStorage.getItem("outline") === "open");
   view.focus();
   await showWindow();
 
   if (import.meta.env.DEV) {
-    (window as unknown as { __deez: unknown }).__deez = { view, load };
+    (window as unknown as { __deez: unknown }).__deez = { view, load, menu: (action: MenuAction) => actions[action]() };
   }
 }
 

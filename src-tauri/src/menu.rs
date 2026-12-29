@@ -7,6 +7,10 @@ const SAVE: &str = "save";
 const SAVE_AS: &str = "save-as";
 const TOGGLE_VIM: &str = "toggle-vim";
 const QUIT: &str = "quit";
+const TOGGLE_OUTLINE: &str = "toggle-outline";
+const ZOOM_IN: &str = "zoom-in";
+const ZOOM_OUT: &str = "zoom-out";
+const ZOOM_RESET: &str = "zoom-reset";
 
 /// Undo/redo are deliberately absent: a native Edit-menu undo would bypass the editor's own history.
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -34,7 +38,19 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()?;
-    let view = SubmenuBuilder::new(app, "View").item(&toggle_vim).build()?;
+    let item = |id: &str, label: &str, accelerator: &str| {
+        MenuItemBuilder::with_id(id, label)
+            .accelerator(accelerator)
+            .build(app)
+    };
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&item(TOGGLE_OUTLINE, "Toggle Outline", "CmdOrCtrl+Alt+O")?)
+        .item(&toggle_vim)
+        .separator()
+        .item(&item(ZOOM_IN, "Zoom In", "CmdOrCtrl+=")?)
+        .item(&item(ZOOM_OUT, "Zoom Out", "CmdOrCtrl+-")?)
+        .item(&item(ZOOM_RESET, "Actual Size", "CmdOrCtrl+0")?)
+        .build()?;
 
     let menu = Menu::new(app)?;
     #[cfg(target_os = "macos")]
@@ -71,7 +87,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 pub fn forward(app: &AppHandle, id: &str) {
-    if matches!(id, OPEN | SAVE | SAVE_AS | TOGGLE_VIM | QUIT) {
+    if matches!(
+        id,
+        OPEN | SAVE
+            | SAVE_AS
+            | TOGGLE_VIM
+            | TOGGLE_OUTLINE
+            | ZOOM_IN
+            | ZOOM_OUT
+            | ZOOM_RESET
+            | QUIT
+    ) {
         let _ = app.emit("menu", id);
     }
 }

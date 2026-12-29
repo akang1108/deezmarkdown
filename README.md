@@ -1,5 +1,7 @@
 # deezmarkdown
 
+![deezmarkdown icon](src-tauri/icons/128x128.png)
+
 Minimal markdown editor with a single live pane, in the style of Obsidian and MarkText.
 
 - Markdown renders as you type.
@@ -20,7 +22,23 @@ deezmarkdown --no-vim notes.md
 - `Cmd/Ctrl+S` saves, `Cmd/Ctrl+Shift+S` saves as, `Cmd+O` (`Ctrl+Shift+O` on Windows/Linux) opens.
 - Drag a file onto the window to open it.
 - `Cmd/Ctrl+Alt+V` toggles vim mode.
+- `Cmd/Ctrl+Alt+O` or the status bar button toggles the outline.
+- `Cmd/Ctrl` with `=`, `-` or `0` zooms in, out or back to normal.
 - The theme follows the OS light or dark setting.
+
+## Editing
+
+| Keys (`Cmd/Ctrl` +) | Action        |
+| :------------------ | :------------ |
+| `B`                 | bold          |
+| `I`                 | italic        |
+| `E`                 | inline code   |
+| `Shift+X`           | strikethrough |
+| `K`                 | link          |
+
+- On Windows/Linux these shortcuts are off in vim normal mode.
+- `Tab` and `Shift+Tab` move between table cells and realign the table.
+  - `Tab` in the last cell adds a row.
 
 ## Vim mode
 
@@ -31,11 +49,15 @@ deezmarkdown --no-vim notes.md
 
 ## Rendering
 
-- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, lists, task checkboxes, rules, tables.
+- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, lists, task checkboxes, rules, tables, local images.
 - Code blocks are syntax highlighted by language.
 - Clicking a checkbox toggles it in the source.
 - A table shows as a rendered grid until the cursor enters it, then as raw source.
 - Clicking a rendered table cell puts the cursor in that cell's source.
+- `Cmd/Ctrl`+click follows a link.
+  - Web and mail links open in the default app.
+  - Markdown file links open in the editor.
+  - `#heading` links jump within the document.
 
 ## Make targets
 
@@ -56,13 +78,12 @@ make build
 
 ## Limitations
 
-- Images are not rendered; their source stays visible.
-- Table source is no longer auto-aligned (the egui version did this).
+- Remote images and other network shares are not loaded.
+- Reference-style links and images stay as source.
+- Table source is aligned only when you press `Tab` in it.
 - No `--help` flag and no `--screenshot` mode; unknown flags are ignored.
 - Tables nested in quotes or lists stay as raw source.
 - Vim `Ctrl-O` is free on Windows/Linux; Open is `Ctrl+Shift+O` there.
-- Links don't open on click yet.
-- The app icon is a placeholder.
 - Rendering depends on the OS webview, so fonts and spacing differ slightly per platform.
 
 ## Layout
@@ -70,6 +91,11 @@ make build
 - `src/main.ts`: editor setup, open/save flow, app wiring
 - `src/livePreview.ts`: syntax tree to hide/style/widget decorations
 - `src/tableModel.ts`: table parsing and inline rendering for cells
+- `src/tableEdit.ts`: Tab navigation and alignment
+- `src/format.ts`: bold, italic, code, strikethrough and link commands
+- `src/links.ts`: link lookup, target safety rules, path resolution
+- `src/images.ts`: image widget and cache
+- `src/outline.ts`: heading outline panel
 - `src/vimMode.ts`: vim extension, ex commands, mode label
 - `src/bridge.ts`: Tauri calls, with browser fallbacks
 - `src/styles.css`: theme and all visual styling

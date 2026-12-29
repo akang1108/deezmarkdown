@@ -1,6 +1,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type EditorState, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { docPath, ImageWidget } from "./images";
+import { openLink } from "./links";
 import { renderInline, tableModel } from "./tableModel";
 
 const HIDE = Decoration.replace({});
@@ -91,6 +93,11 @@ class TableWidget extends WidgetType {
     // Clicking a cell drops the cursor at that cell's source, which flips the table back to raw text.
     wrap.addEventListener("mousedown", (e) => {
       e.preventDefault();
+      const href = (e.target as HTMLElement).closest<HTMLElement>("[data-href]")?.dataset.href;
+      if (href && (e.metaKey || e.ctrlKey)) {
+        view.state.facet(openLink)(href);
+        return;
+      }
       const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-offset]");
       const base = view.posAtDOM(wrap);
       const offset = cell ? Number(cell.dataset.offset) : 0;
@@ -218,7 +225,25 @@ export function buildDecorations(state: EditorState): DecorationSet {
       } else if (name === "URL" && node.node.parent?.name !== "Link" && node.node.parent?.name !== "Image") {
         mark(from, to, "cm-link");
       } else if (name === "Image") {
-        mark(from, to, "cm-image-source");
+        const url = node.node.getChild("URL");
+        const close = node.node.getChildren("LinkMark")[1];
+        if (!url || !close) {
+          mark(from, to, "cm-image-source");
+          return undefined;
+        }
+        const widget = new ImageWidget(
+          doc.sliceString(url.from, url.to).replace(/^<(.*)>$/, "$1"),
+          doc.sliceString(from + 2, close.from),
+          state.facet(docPath),
+        );
+        // While the source is being edited the picture stays beside it, so the page doesn't jump.
+        if (blockActive(from, to)) {
+          mark(from, to, "cm-image-source");
+          items.push(Decoration.widget({ widget, side: 1 }).range(to));
+        } else {
+          items.push(Decoration.replace({ widget }).range(from, to));
+        }
+        return false;
       } else if (name === "Escape") {
         if (!lineActive(from)) hide(from, from + 1);
       } else if (name === "HorizontalRule") {
@@ -273,7 +298,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
 export const livePreview = StateField.define<DecorationSet>({
   create: (state) => buildDecorations(state),
   update(value, tr) {
-    if (tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
+    if (tr.docChanged || tr.selection || tr.startState.facet(docPath) !== tr.state.facet(docPath) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
       return buildDecorations(tr.state);
     }
     return value;

@@ -12,10 +12,12 @@ fn exit_app(app: tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(launch::PendingOpen::default())
         .invoke_handler(tauri::generate_handler![
             files::read_file,
             files::write_file,
+            files::read_image,
             launch::launch_options,
             exit_app,
         ])

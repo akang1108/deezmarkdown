@@ -12,8 +12,10 @@ setup: ## Install JS dependencies
 dev: ## Hot-reloading dev app (frontend changes apply without a rebuild)
 	npm run tauri -- dev
 
+# The dev app's working directory is src-tauri, so a relative FILE has to be made absolute here.
 run: ## Run the dev app on a file: make run FILE=path.md
-	npm run tauri -- dev -- -- $(FILE)
+	@file="$(FILE)"; case "$$file" in ""|/*) ;; *) file="$(CURDIR)/$$file" ;; esac; \
+	npm run tauri -- dev -- -- $${file:+"$$file"}
 
 build: ## Optimized app bundle (src-tauri/target/release/bundle)
 	npm run tauri -- build

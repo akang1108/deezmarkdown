@@ -9,6 +9,8 @@
     "core:window:allow-set-title",
     "core:window:allow-destroy",
     "dialog:allow-open",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
   ]
 }

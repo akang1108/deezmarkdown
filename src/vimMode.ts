@@ -11,6 +11,12 @@ export interface ExCommands {
   quit(): Promise<void>;
 }
 
+/** True in vim's normal mode, where Ctrl chords belong to vim. */
+export function inNormalMode(view: EditorView): boolean {
+  const state = getCM(view)?.state.vim;
+  return !!state && !state.insertMode && !state.visualMode;
+}
+
 /** Registers `:w`, `:q`, `:wq`, `:x` once; they call back into the app instead of touching the file. */
 export function defineExCommands(commands: ExCommands): void {
   Vim.defineEx("write", "w", () => void commands.write());

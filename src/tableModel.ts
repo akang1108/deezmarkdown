@@ -32,17 +32,33 @@ export function parseAligns(delimiterRow: string): Align[] {
     });
 }
 
+/** Splits one table row on unescaped pipes; `from` is where each cell's trimmed text starts in the line. */
+export function splitRow(line: string): Array<{ text: string; from: number }> {
+  const bounds: Array<[number, number]> = [];
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === "|") {
+      bounds.push([start, i]);
+      start = i + 1;
+    }
+  }
+  bounds.push([start, line.length]);
+  // Outer pipes delimit nothing, so the blank segments beside them aren't cells.
+  if (bounds.length > 1 && line.slice(...bounds[0]).trim() === "") bounds.shift();
+  if (bounds.length > 1 && line.slice(...bounds[bounds.length - 1]).trim() === "") bounds.pop();
+  return bounds.map(([a, b]) => {
+    const raw = line.slice(a, b);
+    const text = raw.trim();
+    return { text, from: text ? a + raw.indexOf(text) : a + Math.min(1, raw.length) };
+  });
+}
+
 /** Builds the render model from a lezer `Table` node; offsets are relative to `table.from`. */
 export function tableModel(table: SyntaxNode, source: (from: number, to: number) => string): TableModel {
-  const cells = (row: SyntaxNode): TableCell[] => {
-    const out: TableCell[] = [];
-    for (let c = row.firstChild; c; c = c.nextSibling) {
-      if (c.name === "TableCell") {
-        out.push({ text: source(c.from, c.to).trim(), offset: c.from - table.from });
-      }
-    }
-    return out;
-  };
+  // Lezer emits no node for an empty cell, so cells come from the row text to keep columns in place.
+  const cells = (row: SyntaxNode): TableCell[] =>
+    splitRow(source(row.from, row.to)).map((c) => ({ text: c.text, offset: row.from - table.from + c.from }));
 
   let aligns: Align[] = [];
   let header: TableCell[] = [];
@@ -52,7 +68,11 @@ export function tableModel(table: SyntaxNode, source: (from: number, to: number)
     else if (c.name === "TableDelimiter") aligns = parseAligns(source(c.from, c.to));
     else if (c.name === "TableRow") rows.push(cells(c));
   }
-  return { aligns, header, rows };
+  const width = header.length;
+  const padded = rows.map((row) =>
+    Array.from({ length: width }, (_, i) => row[i] ?? { text: "", offset: row[row.length - 1]?.offset ?? 0 }),
+  );
+  return { aligns, header, rows: padded };
 }
 
 /** Renders inline markdown (bold, italic, code, links, strike) from a table cell into DOM nodes. */
@@ -84,6 +104,20 @@ function appendChildren(node: SyntaxNode, text: string, parent: Node, doc: Docum
     if (to > pos) parent.appendChild(doc.createTextNode(text.slice(pos, to)));
   };
   for (let c = node.firstChild; c; c = c.nextSibling) {
+    // A URL outside link syntax is the visible text, so it must not be dropped with the marks.
+    if (c.name === "Autolink" || (c.name === "URL" && !["Link", "Image", "Autolink"].includes(node.name))) {
+      const url = c.name === "URL" ? c : c.getChild("URL");
+      if (url) {
+        flush(c.from);
+        const a = doc.createElement("a");
+        a.className = "cm-link";
+        a.textContent = text.slice(url.from, url.to);
+        a.dataset.href = a.textContent;
+        parent.appendChild(a);
+        pos = c.to;
+        continue;
+      }
+    }
     if (MARKS.has(c.name) && node.name !== "Link") {
       flush(c.from);
       pos = c.to;
@@ -114,7 +148,7 @@ function appendChildren(node: SyntaxNode, text: string, parent: Node, doc: Docum
 
 function linkUrl(link: SyntaxNode, text: string): string {
   for (let c = link.firstChild; c; c = c.nextSibling) {
-    if (c.name === "URL") return text.slice(c.from, c.to);
+    if (c.name === "URL") return text.slice(c.from, c.to).replace(/^<(.*)>$/, "$1");
   }
   return "";
 }

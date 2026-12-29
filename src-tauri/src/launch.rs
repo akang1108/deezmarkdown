@@ -1,3 +1,4 @@
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -15,10 +16,28 @@ pub struct PendingOpen(Mutex<Option<String>>);
 #[tauri::command]
 pub fn launch_options(pending: State<PendingOpen>) -> LaunchOptions {
     let mut options = parse(std::env::args().skip(1));
+    if let (Some(path), Ok(cwd)) = (&options.path, std::env::current_dir()) {
+        options.path = Some(absolute(&cwd, path));
+    }
     if options.path.is_none() {
         options.path = pending.0.lock().ok().and_then(|mut p| p.take());
     }
     options
+}
+
+/// Relative links and images are resolved from the document's path, which needs it to be absolute.
+fn absolute(base: &Path, path: &str) -> String {
+    let mut out = PathBuf::new();
+    for part in base.join(path).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out.to_string_lossy().into_owned()
 }
 
 fn parse(args: impl Iterator<Item = String>) -> LaunchOptions {
@@ -91,6 +110,15 @@ mod tests {
             parse(args(&["a.md", "my notes.md"])).path.as_deref(),
             Some("my notes.md")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn launch_paths_become_absolute_without_dot_segments() {
+        let base = Path::new("/home/me/docs");
+        assert_eq!(absolute(base, "n.md"), "/home/me/docs/n.md");
+        assert_eq!(absolute(base, "./../other/n.md"), "/home/me/other/n.md");
+        assert_eq!(absolute(base, "/tmp/n.md"), "/tmp/n.md");
     }
 
     #[test]

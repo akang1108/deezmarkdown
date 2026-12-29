@@ -1,5 +1,5 @@
 import type { EditorState, Text } from "@codemirror/state";
-import { fileName, wordCount } from "./session";
+import { countLabel, fileName, wordCount } from "./session";
 
 export interface StatusInfo {
   path: string | null;
@@ -13,10 +13,18 @@ export class StatusBar {
   private readonly pos = el("span", "status-pos");
   private readonly words = el("span", "status-words");
   private countedDoc: Text | null = null;
+  private total = 0;
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, onOutline: () => void) {
+    const outline = el("button", "status-outline");
+    outline.textContent = "☰";
+    outline.title = "Toggle outline";
+    outline.setAttribute("aria-label", "Toggle outline");
+    // mousedown is cancelled so the editor keeps focus.
+    outline.addEventListener("mousedown", (e) => e.preventDefault());
+    outline.addEventListener("click", onOutline);
     const spacer = el("span", "spacer");
-    root.replaceChildren(this.name, this.mode, spacer, this.words, this.pos);
+    root.replaceChildren(outline, this.name, this.mode, spacer, this.words, this.pos);
   }
 
   update(state: EditorState, info: StatusInfo): void {
@@ -29,8 +37,11 @@ export class StatusBar {
     // Cursor moves reuse the previous count; only an edit changes the document object.
     if (state.doc !== this.countedDoc) {
       this.countedDoc = state.doc;
-      this.words.textContent = `${wordCount(state.doc.toString())} words`;
+      this.total = wordCount(state.doc.toString());
     }
+    const selected = state.selection.ranges.reduce((n, r) => n + wordCount(state.sliceDoc(r.from, r.to)), 0);
+    this.words.textContent = countLabel(this.total, selected);
+    this.name.title = info.path ?? "";
   }
 }
 

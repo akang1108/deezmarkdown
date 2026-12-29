@@ -23,6 +23,16 @@
 - The cursor anywhere in a table reveals its raw source; otherwise a `TableWidget` renders it.
 - CodeMirror's base theme beats plain `.cm-*` selectors.
   - Prefix overrides with `.cm-editor`, e.g. `.cm-editor .cm-content`.
+- Lezer emits no node for an empty table cell; use `splitRow` in `src/tableModel.ts` for columns.
+- `beforeDevCommand` must stay a bare `vite`.
+  - Through `npm run dev`, closing the app leaves Vite orphaned on port 1420.
+- `tauri dev` runs the app from `src-tauri/`, so `make run` makes `FILE` absolute first.
+- The CSP needs `connect-src ipc: http://ipc.localhost`.
+  - Without it IPC falls back to postMessage, and raw byte responses arrive as `number[]`.
+  - The browser dev page can't catch this; check native-only paths in a built app.
+- Links and images are untrusted input; keep the scheme and extension checks in `links.ts` and `files.rs`.
+- Regenerate icons from `src-tauri/icons/icon.svg`: render a 1024px PNG, then `npm run tauri -- icon <png>`.
+  - Delete the generated `android/` and `ios/` folders.
 - Vim mode is `@replit/codemirror-vim` in a `Compartment`; `Mod-Alt-v` toggles it.
 - The native menu has no Undo/Redo on purpose.
   - A native undo would bypass CodeMirror's history.
