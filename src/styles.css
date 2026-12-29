@@ -128,7 +128,7 @@ html, body {
 
 .cm-editor { height: 100%; background: var(--bg); outline: none; }
 .cm-editor.cm-focused { outline: none; }
-.cm-editor .cm-scroller { font-family: var(--font-body); font-size: var(--font-size); line-height: 1.65; overflow: auto; }
+.cm-editor .cm-scroller { container-type: inline-size; font-family: var(--font-body); font-size: var(--font-size); line-height: 1.65; overflow: auto; }
 .cm-editor .cm-content {
   max-width: var(--column);
   margin: 0 auto;
@@ -222,10 +222,27 @@ html, body {
 .cm-rule { display: block; height: 1px; background: var(--border); margin: 0.2em 0; }
 
 .cm-table-raw { font-family: var(--font-mono); font-size: 0.88em; }
-.cm-table-wrap { padding: 10px 0; overflow-x: auto; cursor: text; }
-.cm-table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
-.cm-table th, .cm-table td { padding: 7px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+/* A table wider than the text column spreads evenly into the window, then scrolls. */
+.cm-table-wrap {
+  position: relative;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100cqw - 32px);
+  padding: 10px 0;
+  overflow-x: auto;
+  cursor: text;
+}
+/* Line wrapping's break-anywhere would otherwise split words and numbers to fit every column in. */
+.cm-table { border-collapse: collapse; width: 100%; font-size: 0.9em; word-break: normal; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.cm-table th, .cm-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
 .cm-table th { font-weight: 700; border-bottom: 2px solid var(--border); }
+.cm-table .cm-cell-short { white-space: nowrap; }
+.cm-cell-prose { width: max-content; max-width: 30em; }
+/* The first column usually names the row, so it stays put while a wide table scrolls. */
+.cm-table tr > :first-child { position: sticky; left: 0; background: var(--bg); }
+.cm-table tbody tr:hover > :first-child { background: var(--surface); }
 .cm-table tbody tr:last-child td { border-bottom: none; }
 .cm-table tbody tr { transition: background 0.12s; }
 .cm-table tbody tr:hover { background: var(--surface); }

@@ -75,7 +75,17 @@ class TableWidget extends WidgetType {
       const tr = document.createElement("tr");
       row.forEach((cell, i) => {
         const td = document.createElement(tag);
-        td.append(renderInline(cell.text));
+        // Names, dates and figures read badly when broken; only longer prose should wrap.
+        if (cell.text.length > 40) {
+          // Cells ignore max-width, so an inner box is what stops prose from stretching the table.
+          const prose = document.createElement("div");
+          prose.className = "cm-cell-prose";
+          prose.append(renderInline(cell.text));
+          td.append(prose);
+        } else {
+          td.append(renderInline(cell.text));
+          if (tag === "td") td.className = "cm-cell-short";
+        }
         const align = this.model.aligns[i];
         if (align) td.style.textAlign = align;
         td.dataset.offset = String(cell.offset);
