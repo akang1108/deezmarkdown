@@ -102,3 +102,9 @@ make build
 - `src/styles.css`: theme and all visual styling
 - `src-tauri/src/`: file I/O, launch args, native menu
 - `public/fonts/`: bundled Inter (OFL)
+
+## License
+
+[MIT](LICENSE)
+
+- The bundled Inter font keeps its own [OFL license](public/fonts/LICENSE-Inter.txt).

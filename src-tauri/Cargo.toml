@@ -2,6 +2,7 @@
 name = "deezmarkdown"
 version = "0.2.0"
 edition = "2024"
+license = "MIT"
 
 [lib]
 name = "deezmarkdown_lib"
