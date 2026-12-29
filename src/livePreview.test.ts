@@ -115,6 +115,21 @@ describe("live preview", () => {
     expect(labels(12)).toEqual([]);
   });
 
+  it("draws a mermaid block until the cursor enters it", () => {
+    const doc = "```mermaid\ngraph TD; A-->B\n```\n\nafter";
+    const away = decorations(doc, doc.length);
+    expect(away.filter((f) => f.widget === "DiagramWidget").map((f) => [f.from, f.to])).toEqual([[0, 30]]);
+    const inside = decorations(doc, 14);
+    expect(inside.some((f) => f.widget === "DiagramWidget")).toBe(false);
+    expect(inside.filter((f) => f.cls.includes("cm-codeblock"))).toHaveLength(3);
+  });
+
+  it("leaves unfinished, empty and nested mermaid blocks as code", () => {
+    for (const doc of ["```mermaid\ngraph TD\n\nafter", "```mermaid\n```\n\nafter", "> ```mermaid\n> graph TD\n> ```\n\nafter"]) {
+      expect(decorations(doc, doc.length).some((f) => f.widget === "DiagramWidget")).toBe(false);
+    }
+  });
+
   it("renders task items as checkbox widgets", () => {
     const doc = "- [x] done\n- [ ] todo\n\nend";
     const found = decorations(doc, doc.length);

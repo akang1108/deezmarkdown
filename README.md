@@ -53,9 +53,11 @@ deezmarkdown --no-vim notes.md
 
 ## Rendering
 
-- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, lists, task checkboxes, rules, tables, local images.
+- Rendered: headings, bold, italic, strikethrough, inline code, code blocks, links, quotes, lists, task checkboxes, rules, tables, local images, Mermaid diagrams.
 - Code blocks are syntax highlighted by language.
 - Clicking a checkbox toggles it in the source.
+- A ` ```mermaid ` block shows as a diagram until the cursor enters it.
+  - Links and clicks inside diagrams are inactive.
 - A table shows as a rendered grid until the cursor enters it, then as raw source.
 - Clicking a rendered table cell puts the cursor in that cell's source.
 - `Cmd/Ctrl`+click follows a link.
@@ -95,7 +97,8 @@ make build
 - `src/main.ts`: editor setup, open/save flow, app wiring
 - `src/livePreview.ts`: syntax tree to hide/style/widget decorations
 - `src/tableModel.ts`: table parsing and inline rendering for cells
-- `src/tableEdit.ts`: Tab navigation and alignment
+- `src/tableEdit.ts`: Tab navigation, alignment and cursor entry into drawn blocks
+- `src/diagram.ts`: Mermaid rendering
 - `src/format.ts`: bold, italic, code, strikethrough and link commands
 - `src/links.ts`: link lookup, target safety rules, path resolution
 - `src/images.ts`: image widget and cache

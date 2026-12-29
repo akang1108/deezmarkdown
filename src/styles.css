@@ -270,6 +270,12 @@ html, body {
 
 .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); max-width: min(640px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--danger); color: var(--text); border-radius: 8px; padding: 10px 16px; font-size: 13px; z-index: 110; cursor: pointer; word-break: break-word; }
 
+.cm-diagram { padding: 10px 0; min-height: 3em; overflow-x: auto; cursor: pointer; color: var(--muted); }
+/* A diagram wider than the text column spreads evenly into the window, shrinking only to fit it. */
+.cm-diagram:has(> img) { position: relative; left: 50%; translate: -50%; width: max-content; min-width: 100%; max-width: calc(100cqw - 32px); }
+.cm-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.cm-diagram-error { color: var(--danger); font-size: 0.85em; }
+.cm-diagram pre { margin: 6px 0 0; padding: 10px 16px; background: var(--code-bg); border-radius: 8px; font: 0.88em var(--font-mono); white-space: pre-wrap; }
 .cm-image img { display: inline-block; max-width: 100%; max-height: 60vh; vertical-align: bottom; border-radius: 8px; animation: fade-in 0.25s ease; }
 .cm-image { cursor: pointer; }
 .cm-image-missing { display: inline-block; padding: 4px 10px; font-size: 0.85em; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; }

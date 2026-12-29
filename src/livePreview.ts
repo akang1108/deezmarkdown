@@ -1,6 +1,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type EditorState, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { mermaidSource } from "./blocks";
+import { DiagramWidget, themeChanged } from "./diagram";
 import { docPath, ImageWidget } from "./images";
 import { openLink } from "./links";
 import { renderInline, tableModel } from "./tableModel";
@@ -196,6 +198,11 @@ export function buildDecorations(state: EditorState): DecorationSet {
         }
       } else if (name === "FencedCode" || name === "CodeBlock") {
         const active = blockActive(from, to);
+        const diagram = mermaidSource(state, node.node);
+        if (diagram !== null && !active) {
+          items.push(Decoration.replace({ widget: new DiagramWidget(diagram), block: true }).range(from, to));
+          return false;
+        }
         const fenced = name === "FencedCode";
         const marks: Array<{ from: number; to: number }> = [];
         for (let c = node.node.firstChild; c; c = c.nextSibling) {
@@ -326,7 +333,7 @@ export function buildDecorations(state: EditorState): DecorationSet {
 export const livePreview = StateField.define<DecorationSet>({
   create: (state) => buildDecorations(state),
   update(value, tr) {
-    if (tr.docChanged || tr.selection || tr.startState.facet(docPath) !== tr.state.facet(docPath) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(themeChanged)) || tr.startState.facet(docPath) !== tr.state.facet(docPath) || syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
       return buildDecorations(tr.state);
     }
     return value;

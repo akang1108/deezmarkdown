@@ -86,6 +86,21 @@ make run FILE=test.md
 
     An indented code block.
 
+## Diagrams
+
+```mermaid
+flowchart LR
+  A[Open file] --> B{Cursor inside?}
+  B -- yes --> C[Show source]
+  B -- no --> D[Draw diagram]
+```
+
+```mermaid
+sequenceDiagram
+  Editor->>Disk: save
+  Disk-->>Editor: ok
+```
+
 ## Tables
 
 | Left      | Center | Right | Empty |

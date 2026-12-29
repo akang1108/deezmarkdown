@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type Extension, Prec, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { getCM } from "@replit/codemirror-vim";
+import { drawnAsBlock } from "./blocks";
 import { type Align, parseAligns, splitRow } from "./tableModel";
 
 const MIN_WIDTH = 3;
@@ -85,14 +86,14 @@ function move(view: EditorView, step: 1 | -1): boolean {
 export const nextCell = (view: EditorView): boolean => move(view, 1);
 export const previousCell = (view: EditorView): boolean => move(view, -1);
 
-/** Where a cursor moving from `from` to `to` should stop instead, if that move would hop over a rendered table. */
-export function tableStop(state: EditorState, from: number, to: number): number | null {
+/** Where a cursor moving from `from` to `to` should stop instead, if that move would hop over a drawn table or diagram. */
+export function blockStop(state: EditorState, from: number, to: number): number | null {
   const { doc } = state;
   const start = doc.lineAt(from);
   const end = doc.lineAt(to).number;
   const down = end > start.number;
   for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
-    if (node.name !== "Table") continue;
+    if (!drawnAsBlock(state, node)) continue;
     const first = doc.lineAt(node.from).number;
     const last = doc.lineAt(node.to).number;
     const hops = down ? start.number === first - 1 && end >= last : start.number === last + 1 && end <= first;
@@ -103,11 +104,11 @@ export function tableStop(state: EditorState, from: number, to: number): number 
   return null;
 }
 
-/** Whether a move meant for line `target` reached `reached` (both 1-based) by stepping over a table. */
-export function hopsTable(state: EditorState, start: number, target: number, reached: number): boolean {
+/** Whether a move meant for line `target` reached `reached` (both 1-based) by stepping over a drawn block. */
+export function hopsBlock(state: EditorState, start: number, target: number, reached: number): boolean {
   if (target === reached || reached > target !== target > start) return false;
   for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
-    if (node.name !== "Table") continue;
+    if (!drawnAsBlock(state, node)) continue;
     const first = state.doc.lineAt(node.from).number;
     const last = state.doc.lineAt(node.to).number;
     if (first <= Math.max(start, reached) && last >= Math.min(start, reached)) return true;
@@ -120,7 +121,7 @@ const patched = new WeakSet<VimAdapter>();
 
 /**
  * Vim's j/k prefer the on-screen position when it lands past the counted line, which is meant for folds.
- * A rendered table triggers that too, so `dj` would delete the whole table.
+ * A drawn table or diagram triggers that too, so `dj` would delete the whole block.
  */
 function keepVimOnLines(cm: VimAdapter, view: EditorView): void {
   if (patched.has(cm)) return;
@@ -131,13 +132,13 @@ function keepVimOnLines(cm: VimAdapter, view: EditorView): void {
     if (unit !== "line") return pos;
     // The adapter counts lines from 0.
     const target = Math.max(0, Math.min(view.state.doc.lines - 1, start.line + Math.round(amount)));
-    if (hopsTable(view.state, start.line + 1, target + 1, pos.line + 1)) pos.line = target;
+    if (hopsBlock(view.state, start.line + 1, target + 1, pos.line + 1)) pos.line = target;
     return pos;
   };
 }
 
-/** Lets the arrow keys and vim's j/k enter tables, which are otherwise a single block they step over. */
-export function tableEntry(): Extension {
+/** Lets the arrow keys and vim's j/k enter tables and diagrams, which are otherwise single blocks they step over. */
+export function blockEntry(): Extension {
   // Only key-driven vertical moves are redirected, so clicks, search and outline jumps land where asked.
   let vertical = false;
   return [
@@ -162,7 +163,7 @@ export function tableEntry(): Extension {
       const before = tr.startState.selection.main;
       const after = tr.selection.main;
       if (tr.selection.ranges.length > 1) return tr;
-      const stop = tableStop(tr.startState, before.head, after.head);
+      const stop = blockStop(tr.startState, before.head, after.head);
       if (stop === null) return tr;
       const selection = after.empty ? EditorSelection.cursor(stop) : EditorSelection.range(after.anchor, stop);
       return [tr, { selection, sequential: true, scrollIntoView: true }];

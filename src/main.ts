@@ -25,6 +25,7 @@ import {
   writeFile,
 } from "./bridge";
 import { askUnsaved, showError } from "./dialog";
+import { followTheme } from "./diagram";
 import { insertLink, toggleBold, toggleCode, toggleItalic, toggleStrike } from "./format";
 import { clearImageCache, docPath } from "./images";
 import { classifyHref, linkAt, openLink } from "./links";
@@ -32,7 +33,7 @@ import { livePreview } from "./livePreview";
 import { headingSlugs, jumpTo, outline, OutlinePanel } from "./outline";
 import { fileName, windowTitle } from "./session";
 import { StatusBar } from "./statusBar";
-import { nextCell, previousCell, tableEntry } from "./tableEdit";
+import { nextCell, previousCell, blockEntry } from "./tableEdit";
 import { defineExCommands, inNormalMode, vimExtension, watchMode } from "./vimMode";
 
 const vimSlot = new Compartment();
@@ -152,7 +153,8 @@ async function main(): Promise<void> {
         }),
         syntaxHighlighting(classHighlighter),
         livePreview,
-        tableEntry(),
+        blockEntry(),
+        followTheme,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on" }),
         EditorView.updateListener.of((update) => {
